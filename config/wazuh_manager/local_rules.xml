@@ -258,6 +258,40 @@
     </mitre>
   </rule>
 
+  <!-- 100057–100059: eksekusi webshell, payload tersamarkan, & korelasi
+       seluruh rantai PHP2Shell (group `php2shell,` dipakai 100058). -->
+  <rule id="100057" level="12">
+    <decoded_as>apache-vhost</decoded_as>
+    <field name="uri" type="pcre2">\.php\?[^"]*(c|cmd|command|exec|code)=|base64_decode|eval\(|assert\(|passthru\(|shell_exec\(|system\(|/wp-content/uploads/[^"?]*\.(jpg|jpeg|png|gif|txt)\.php</field>
+    <description>PHP2Shell: Webshell command execution / disguised PHP payload from $(srcip) on $(vhost) — $(uri)</description>
+    <group>attack,webshell,php2shell,php2shell_exec,web,</group>
+    <mitre>
+      <id>T1505.003</id>
+    </mitre>
+  </rule>
+
+  <rule id="100058" level="14" frequency="3" timeframe="120">
+    <if_matched_group>php2shell,</if_matched_group>
+    <same_source_ip />
+    <description>PHP2Shell: Correlated exploit and webshell activity from $(srcip) — possible full compromise</description>
+    <group>attack,php2shell,critical,</group>
+    <mitre>
+      <id>T1190</id>
+      <id>T1505.003</id>
+    </mitre>
+  </rule>
+
+  <rule id="100059" level="13">
+    <decoded_as>linux-process</decoded_as>
+    <field name="proc_user" type="pcre2">^www-data$|^apache$|^nginx$</field>
+    <field name="proc_args" type="pcre2">php(?:-cgi|-fpm|\s+.*-r)?\s+.*(?:system|eval|base64_decode|assert|php://input)|curl[^"]*\|\s*php|php\s+-r\s+.*(?:exec|shell|socket)|php-cgi\s+.*-d\s+</field>
+    <description>PHP2Shell: Post-exploit PHP interpreter abuse by $(proc_user) — $(proc_args)</description>
+    <group>attack,process,php2shell,webshell,</group>
+    <mitre>
+      <id>T1505.003</id>
+    </mitre>
+  </rule>
+
   <!-- ============================================ -->
   <!-- Nginx2Root Detection (nginx → root privesc)   -->
   <!-- Refs: CVE-2013-2028, alias/fastcgi misconfig  -->
@@ -444,6 +478,131 @@
     <group>attack,outbound,lateral,</group>
     <mitre>
       <id>T1021.001</id>
+    </mitre>
+  </rule>
+
+  <!-- ============================================ -->
+  <!-- Fileless Malware (in-memory / LOLBAS)         -->
+  <!-- Sumber: host-artifact (HOSTART) & linux-process -->
+  <!-- Group `fileless_indicator,` dipakai 100094      -->
+  <!-- ============================================ -->
+
+  <rule id="100090" level="13">
+    <decoded_as>host-artifact</decoded_as>
+    <field name="artifact_type" type="pcre2">^(deleted_exe|memfd|shm_exec)$</field>
+    <description>Fileless: In-memory / deleted executable by $(proc_user) — $(proc_comm) (pid $(proc_pid), $(artifact_type): $(artifact_path))</description>
+    <group>attack,fileless,fileless_indicator,</group>
+    <mitre>
+      <id>T1620</id>
+    </mitre>
+  </rule>
+
+  <rule id="100091" level="12">
+    <decoded_as>linux-process</decoded_as>
+    <field name="proc_args" type="pcre2">memfd_create|/proc/self/fd/|/dev/shm/|base64\s+(-d|--decode)|python3?\s+-c\s+.*(import\s+(socket|subprocess|os)|base64|exec\(|eval\()|perl\s+-e\s+.*(socket|exec|system)</field>
+    <description>Fileless: In-memory / encoded payload execution by $(proc_user) — $(proc_comm) (pid $(proc_pid))</description>
+    <group>attack,fileless,fileless_indicator,</group>
+    <mitre>
+      <id>T1620</id>
+      <id>T1059</id>
+    </mitre>
+  </rule>
+
+  <rule id="100092" level="11">
+    <decoded_as>linux-process</decoded_as>
+    <field name="proc_args" type="pcre2">LD_PRELOAD=|/proc/self/(exe|fd)|memfd|python3?\s+-c\s+.*(base64|exec\(|eval\(|compile\(|__import__)|perl\s+-e\s+.*(eval|exec)|php\s+-r\s+.*(eval|base64_decode)</field>
+    <description>Fileless: Interpreter / LD_PRELOAD injection by $(proc_user) — $(proc_comm) (pid $(proc_pid))</description>
+    <group>attack,fileless,fileless_indicator,</group>
+    <mitre>
+      <id>T1055</id>
+    </mitre>
+  </rule>
+
+  <rule id="100093" level="12">
+    <decoded_as>outbound-established</decoded_as>
+    <field name="proc_user" type="pcre2">^www-data$|^apache$|^nginx$</field>
+    <field name="proc_comm" type="pcre2">^(python3?|perl|php|ruby|bash|sh)$</field>
+    <field name="dstip" type="pcre2">^(?!10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)</field>
+    <description>Fileless: Web-user interpreter outbound to $(dstip):$(dstport) — $(proc_comm) (pid $(proc_pid))</description>
+    <group>attack,fileless,outbound_est,fileless_indicator,</group>
+    <mitre>
+      <id>T1071.001</id>
+    </mitre>
+  </rule>
+
+  <rule id="100094" level="14" frequency="3" timeframe="120">
+    <if_matched_group>fileless_indicator,</if_matched_group>
+    <same_agent />
+    <description>Fileless: Repeated in-memory execution indicators on one agent — possible memory-resident implant</description>
+    <group>attack,fileless,critical,</group>
+    <mitre>
+      <id>T1620</id>
+    </mitre>
+  </rule>
+
+  <!-- ============================================ -->
+  <!-- Masquerading Malware (nama/path/tipe palsu)   -->
+  <!-- Group `masquerade_indicator,` dipakai 100105   -->
+  <!-- ============================================ -->
+
+  <rule id="100100" level="12">
+    <decoded_as>host-artifact</decoded_as>
+    <field name="artifact_type">confusable_name</field>
+    <description>Masquerade: Legitimate process name $(proc_comm) from unexpected path $(artifact_path) (pid $(proc_pid), user $(proc_user))</description>
+    <group>attack,masquerade,masquerade_indicator,</group>
+    <mitre>
+      <id>T1036.005</id>
+    </mitre>
+  </rule>
+
+  <rule id="100101" level="12">
+    <decoded_as>host-artifact</decoded_as>
+    <field name="artifact_type" type="pcre2">^(double_ext|hidden_exec|elf_masquerade)$</field>
+    <description>Masquerade: Disguised payload in webroot — $(artifact_type): $(artifact_path)</description>
+    <group>attack,masquerade,webshell,masquerade_indicator,</group>
+    <mitre>
+      <id>T1036.008</id>
+    </mitre>
+  </rule>
+
+  <rule id="100102" level="12">
+    <decoded_as>linux-process</decoded_as>
+    <field name="proc_comm" type="pcre2">^(systemd|sshd|nginx|apache2|cron|rsyslogd|kworker.*|init)$</field>
+    <field name="proc_args" type="pcre2">(/tmp/|/dev/shm/|/var/tmp/|/home/.*/public_html|/wp-content/)</field>
+    <description>Masquerade: System process name $(proc_comm) launched from writable path by $(proc_user) — $(proc_args)</description>
+    <group>attack,masquerade,masquerade_indicator,</group>
+    <mitre>
+      <id>T1036.005</id>
+    </mitre>
+  </rule>
+
+  <rule id="100103" level="11">
+    <decoded_as>linux-process</decoded_as>
+    <field name="proc_args" type="pcre2">(\.(jpg|jpeg|png|gif|pdf|txt)\.php|\.php\.(jpg|jpeg|png|gif|pdf)|\.[a-z0-9_-]+\.php\s|/dev/shm/\.|\.cache/.*\.(sh|elf|bin))</field>
+    <description>Masquerade: Hidden/double-extension executable in process command line by $(proc_user) — $(proc_args)</description>
+    <group>attack,masquerade,webshell,masquerade_indicator,</group>
+    <mitre>
+      <id>T1036.008</id>
+    </mitre>
+  </rule>
+
+  <rule id="100104" level="12">
+    <decoded_as>apache-vhost</decoded_as>
+    <field name="uri" type="pcre2">\.(jpg|jpeg|png|gif|pdf|txt)\.php(\?|$)|/\.[a-z0-9_-]+\.php(\?|$)</field>
+    <description>Masquerade: Web request to disguised PHP payload from $(srcip) on $(vhost) — $(uri)</description>
+    <group>attack,masquerade,webshell,php2shell,masquerade_indicator,web,</group>
+    <mitre>
+      <id>T1036.008</id>
+    </mitre>
+  </rule>
+
+  <rule id="100105" level="14" frequency="3" timeframe="120">
+    <if_matched_group>masquerade_indicator,</if_matched_group>
+    <same_agent />
+    <description>Masquerade: Multiple masquerading indicators on one agent — possible stealth malware</description>
+    <group>attack,masquerade,critical,</group>
+    <mitre>
+      <id>T1036</id>
     </mitre>
   </rule>
 

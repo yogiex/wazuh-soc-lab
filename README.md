@@ -99,12 +99,17 @@ graph TB
     `<ports all="yes">yes</ports>`, interval `5m`) mengisi index state
     `wazuh-states-inventory-processes` dan `wazuh-states-inventory-ports`
     (`interface.state: established`). `logcollector` juga menjalankan
-    [collect-telemetry.sh](collect-telemetry.sh) tiap 60 detik (`ps`/`ss`) dan
-    membaca telemetry simulasi injector, untuk alert kustom `100070–100083`.
+    [collect-telemetry.sh](collect-telemetry.sh) tiap 60 detik (`ps`/`ss` serta
+    inspeksi artefak `/proc` & webroot) dan membaca telemetry simulasi injector,
+    untuk alert kustom `100057–100059` dan `100070–100105`.
     Detail konfigurasi ada di [SYSCOLLECTOR-LOGCOLLECTOR.md](docs/SYSCOLLECTOR-LOGCOLLECTOR.md).
 13. **Log panel CyberPanel / aaPanel:** agent memantau path panel nyata bila
     terpasang, serta `/var/log/panels/{cyberpanel,aapanel}.log` untuk simulasi
     injector (rule `100060–100064`).
+14. **Deteksi Fileless & Masquerading:** mode `artifacts` mendeteksi executable
+    terhapus / `memfd` / `/dev/shm` (fileless, `100090–100094`) dan nama proses
+    atau file yang menyamar sebagai legitimasi sistem/media
+    (`100100–100105`), dengan korelasi pada agent yang sama.
 
 ---
 
@@ -121,7 +126,7 @@ graph TB
 │   │   └── local_internal_options.conf # sca.remote_commands=1 untuk policy SCA remote
 │   ├── wazuh_manager/
 │   │   ├── local_decoder.xml          # Custom decoder Apache, Nginx, Sangfor, WAF, panel & telemetry
-│   │   ├── local_rules.xml            # Custom rules 100002–100083
+│   │   ├── local_rules.xml            # Custom rules 100002–100105
 │   │   ├── local_internal_options.conf
 │   │   ├── ossec.conf                 # Manager config (syslog receiver + indexer)
 │   │   └── shared/wordpress-hosting/
@@ -135,12 +140,12 @@ graph TB
 │   ├── STRUKTUR-FOLDER.md
 │   ├── SYSCOLLECTOR-LOGCOLLECTOR.md # Detail syscollector & logcollector agent
 │   └── screenshots/
-├── learning/                          # 14 modul query Wazuh Dashboard
+├── learning/                          # 15 modul query Wazuh Dashboard
 ├── scripts/
 │   ├── orchestrator.sh                # Main entrypoint injector
 │   ├── orchestrator.conf              # Timing, scenarios, intensity
 │   ├── inject-common.sh               # Library fungsi inject
-│   └── scenarios/                     # 16 skrip skenario serangan
+│   └── scenarios/                     # 17 skrip skenario serangan
 ├── .env.example                       # Template kredensial & port
 ├── .github/workflows/ci.yml           # CI lint & validasi
 ├── docker-compose.yml                 # Orkestrasi semua service
@@ -330,6 +335,7 @@ Decoder kustom berikut tersedia di `config/wazuh_manager/local_decoder.xml`:
 | **CyberPanel / aaPanel** | `panel_event`, `srcip`, `panel_user`, `panel_action`, `panel_target`, `panel_status` |
 | **Linux process (`PROC`)** | `proc_pid`, `proc_ppid`, `proc_user`, `proc_comm`, `proc_args` |
 | **Outbound (`OUTBOUND`)** | `proc_user`, `srcip`, `srcport`, `dstip`, `dstport`, `conn_state`, `proc_pid`, `proc_comm` |
+| **Host artifact (`HOSTART`)** | `artifact_type`, `proc_pid`, `proc_user`, `proc_comm`, `artifact_path` |
 
 Custom rules di `config/wazuh_manager/local_rules.xml`:
 
@@ -344,9 +350,12 @@ Custom rules di `config/wazuh_manager/local_rules.xml`:
 | 100043–100044 | 10–13 | Apache: high-frequency scan & wp-login brute force |
 | 100050–100052 | 10–12 | PHP2Shell: php-cgi/FPM RCE (`CVE-2012-1823`, `CVE-2019-11043`) & webshell |
 | 100053–100056 | 10–13 | Nginx2Root: nginx traversal/crash (`CVE-2013-2028`) & `www-data → root` privesc |
+| 100057–100059 | 12–14 | PHP2Shell lanjutan: eksekusi webshell / `.jpg.php`, korelasi exploit, interpreter PHP pasca-eksploit |
 | 100060–100064 | 10–13 | CyberPanel/aaPanel: login gagal, brute force & aksi sensitif panel |
 | 100070–100073 | 8–12 | Proses Linux: reverse shell, miner, shell dari web user, binary jaringan |
 | 100080–100083 | 9–13 | Outbound ESTABLISHED: port C2, web user ke IP publik, beaconing, port admin/DB |
+| 100090–100094 | 11–14 | Fileless: `deleted_exe`, `memfd`, `/dev/shm`, interpreter/base64/`LD_PRELOAD`, korelasi |
+| 100100–100105 | 11–14 | Masquerading: nama proses/file palsu, ekstensi ganda, dotfile, ELF tersamar, korelasi |
 
 ### Menambah Custom Decoder & Rule Baru
 
@@ -414,7 +423,7 @@ Container **injector** otomatis menghasilkan log uji secara periodik — tanpa p
 | `orchestrator.sh` | Main loop: NORMAL → sleep 30s → ATTACK → sleep 30s → repeat |
 | `orchestrator.conf` | Konfigurasi timing, scenario enabled, intensity |
 | `inject-common.sh` | Library: `inject_apache`, `inject_auth`, `inject_syslog`, `inject_file` |
-| `scenarios/*.sh` | 16 scenario scripts untuk berbagai tipe serangan |
+| `scenarios/*.sh` | 17 scenario scripts untuk berbagai tipe serangan |
 
 ### Metode Injection
 
@@ -453,10 +462,11 @@ NORMAL_INJECT="yes"       # Inject traffic normal juga
 | `web-scan` | Apache access | Automated scanner (WPScan, Nikto, WhatWeb, Gobuster, Nuclei) |
 | `info-disclosure` | Apache access | Backup file, config disclosure, DB dump, PHP info probes |
 | `seo-cloaking` | File create/mod + Apache access | Attack chain lengkap: recon → webshell → cloak → Googlebot crawl → persistence |
-| `php2shell` | Apache access + syslog + FIM | PHP-CGI/FPM RCE → webshell upload & command execution |
+| `php2shell` | Apache access + syslog + FIM + telemetry | PHP-CGI/FPM RCE → webshell upload, `.jpg.php`, & interpreter pasca-eksploit |
 | `nginx2root` | Syslog UDP + Apache access + auth.log | nginx exploit/misconfig → `www-data` → `root` privesc |
 | `panel-logs` | `/var/log/panels/*.log` | CyberPanel/aaPanel login brute force & aksi sensitif panel |
 | `process-c2` | `/var/log/soc-telemetry.log` | Proses Linux mencurigakan & outbound ESTABLISHED ke C2/IP publik |
+| `fileless-masquerade` | `/var/log/soc-telemetry.log` + Apache access | Fileless (`memfd`, `/dev/shm`, deleted exe, LOLBAS) & penyamar proses/file |
 
 ---
 
@@ -502,7 +512,7 @@ Contoh decoder Sangfor NGAF & WAF sudah tersedia di `local_decoder.xml`, bisa la
 Inventori proses & port ESTABLISHED nyata tersedia di index
 `wazuh-states-inventory-processes` dan `wazuh-states-inventory-ports`
 (`interface.state: established`), sedangkan alert kustom ada di `wazuh-alerts-*`.
-Modul belajar query tersedia di [`learning/`](learning/README.md) (14 modul).
+Modul belajar query tersedia di [`learning/`](learning/README.md) (15 modul).
 
 ![Wazuh Dashboard — Discover: SEO alerts](docs/screenshots/wazuh-discover-seo.png)
 *Discover page menampilkan alert FIM dan SCA alerts terkait SEO Cloaking.*

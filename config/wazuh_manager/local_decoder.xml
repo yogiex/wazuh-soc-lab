@@ -53,3 +53,10 @@
   <regex type="pcre2">^OUTBOUND user=(\S+) srcip=(\S+) srcport=(\d+) dstip=(\S+) dstport=(\d+) state=(\S+) pid=(\d+) comm=(\S+)</regex>
   <order>proc_user, srcip, srcport, dstip, dstport, conn_state, proc_pid, proc_comm</order>
 </decoder>
+
+<!-- Artefak fileless & masquerading dari collect-telemetry.sh artifacts -->
+<decoder name="host-artifact">
+  <prematch>^HOSTART type=</prematch>
+  <regex type="pcre2">^HOSTART type=(\S+) pid=(\d+) user=(\S+) comm=(\S+) path=(.+)$</regex>
+  <order>artifact_type, proc_pid, proc_user, proc_comm, artifact_path</order>
+</decoder>

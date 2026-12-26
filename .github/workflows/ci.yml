@@ -21,6 +21,7 @@ jobs:
             entrypoint.sh
             entrypoint-wordpress.sh
             register-agent.sh
+            collect-telemetry.sh
 
   hadolint:
     name: Hadolint Dockerfiles

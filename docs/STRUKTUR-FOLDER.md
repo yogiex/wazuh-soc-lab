@@ -8,10 +8,10 @@ wazuh-soc-lab/
 │   │   └── opensearch.yml                # Konfigurasi Wazuh Indexer (OpenSearch)
 │   ├── wazuh_indexer_ssl_certs/          # Sertifikat SSL (di-generate, gitignored)
 │   ├── wazuh_agent/
-│   │   └── local_internal_options.conf   # sca.remote_commands=1 pada agent
+│   │   └── local_internal_options.conf   # sca & logcollector.remote_commands=1 pada agent
 │   ├── wazuh_manager/
 │   │   ├── local_decoder.xml             # Custom decoder Apache, Nginx, Sangfor, WAF, panel & telemetry
-│   │   ├── local_rules.xml               # Custom rules 100002–100083
+│   │   ├── local_rules.xml               # Custom rules 100002–100105
 │   │   ├── local_internal_options.conf   # analysisd.syscollector_threads=1
 │   │   ├── ossec.conf                    # Manager: syslog receiver, secure, auth, indexer
 │   │   └── shared/wordpress-hosting/
@@ -25,14 +25,14 @@ wazuh-soc-lab/
 │   ├── STRUKTUR-FOLDER.md                # Dokumen ini
 │   └── SYSCOLLECTOR-LOGCOLLECTOR.md      # Detail syscollector & logcollector
 │   └── screenshots/                      # Screenshot dashboard & simulasi
-├── learning/                             # 14 modul query Wazuh Dashboard
+├── learning/                             # 15 modul query Wazuh Dashboard
 │   ├── README.md
-│   └── 01-discover-basics/ … 14-process-panel-outbound/
+│   └── 01-discover-basics/ … 15-fileless-masquerade/
 ├── scripts/
 │   ├── orchestrator.sh                   # Loop injector (NORMAL → ATTACK)
 │   ├── orchestrator.conf                 # Timing, intensity, daftar scenario
 │   ├── inject-common.sh                  # Library fungsi inject
-│   └── scenarios/                        # 16 skrip skenario serangan
+│   └── scenarios/                        # 17 skrip skenario serangan
 ├── .env.example                          # Template kredensial & port
 ├── .github/workflows/ci.yml              # CI lint & validasi
 ├── docker-compose.yml                    # Orkestrasi 6 container
@@ -41,7 +41,7 @@ wazuh-soc-lab/
 ├── Dockerfile.multi-site                 # Ubuntu + Apache + agent
 ├── entrypoint.sh                         # Startup multi-site
 ├── entrypoint-wordpress.sh               # Startup shared hosting (auto DB + WP)
-├── collect-telemetry.sh                  # Collector nyata ps & ss (dipanggil logcollector)
+├── collect-telemetry.sh                  # Collector nyata ps, ss & artefak /proc (dipanggil logcollector)
 ├── register-agent.sh                     # Auto-register agent via Wazuh API
 ├── shared-hosting.conf                   # 5 VirtualHost domain*.ac.id
 ├── multi-site.conf                       # 6 VirtualHost labs.ac.id + subdomain
