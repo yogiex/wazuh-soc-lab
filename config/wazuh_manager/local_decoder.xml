@@ -27,3 +27,29 @@
   <regex type="pcre2">src=(\S+)\s+dst=(\S+)\s+actions=(\S+)\s+attack_type="([^"]+)"\s+rule=(\S+)\s+method=(\S+)\s+uri=(\S+)\s+waf_status=(\d+)</regex>
   <order>srcip, dstip, actions, attack_type, rule, method, uri, waf_status</order>
 </decoder>
+
+<!-- Panel hosting: CyberPanel & aaPanel -->
+<decoder name="cyberpanel-log">
+  <prematch>^CyberPanel \[panel_event=</prematch>
+  <regex type="pcre2">^CyberPanel \[panel_event=(\w+)\] src=(\S+) user=(\S+) action=(\S+) target=(\S+) status=(\S+)</regex>
+  <order>panel_event, srcip, panel_user, panel_action, panel_target, panel_status</order>
+</decoder>
+
+<decoder name="aapanel-log">
+  <prematch>^aaPanel \[panel_event=</prematch>
+  <regex type="pcre2">^aaPanel \[panel_event=(\w+)\] src=(\S+) user=(\S+) action=(\S+) target=(\S+) status=(\S+)</regex>
+  <order>panel_event, srcip, panel_user, panel_action, panel_target, panel_status</order>
+</decoder>
+
+<!-- Telemetry proses Linux & koneksi outbound ESTABLISHED -->
+<decoder name="linux-process">
+  <prematch>^PROC pid=</prematch>
+  <regex type="pcre2">^PROC pid=(\d+) ppid=(\d+) user=(\S+) comm=(\S+) args="([^"]+)"</regex>
+  <order>proc_pid, proc_ppid, proc_user, proc_comm, proc_args</order>
+</decoder>
+
+<decoder name="outbound-established">
+  <prematch>^OUTBOUND user=</prematch>
+  <regex type="pcre2">^OUTBOUND user=(\S+) srcip=(\S+) dstip=(\S+) dstport=(\d+) state=(\S+) pid=(\d+) comm=(\S+)</regex>
+  <order>proc_user, srcip, dstip, dstport, conn_state, proc_pid, proc_comm</order>
+</decoder>

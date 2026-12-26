@@ -30,6 +30,10 @@ syslog_ts() {
     date '+%b %d %H:%M:%S'
 }
 
+soc_ts() {
+    date '+%b %d %H:%M:%S'
+}
+
 random_ip() {
     echo "10.0.0.$((RANDOM % 250 + 10))"
 }
@@ -84,6 +88,27 @@ inject_syslog() {
     ts="$(syslog_ts)"
     echo "<${priority}>${ts} wazuh-injector ${app} ${message}" \
         | nc -u -w0 "$SYSLOG_TARGET" "$SYSLOG_PORT" 2>/dev/null
+}
+
+# Log panel hosting (CyberPanel / aaPanel) -> /var/log/panels/<panel>.log
+# Header syslog standar agar cleanevent Wazuh memotong timestamp + hostname,
+# menyisakan "CyberPanel [...]" / "aaPanel [...]" untuk decoder kustom.
+inject_panel_log() {
+    local agent="$1" panel="$2" entry="$3"
+    local ts
+    ts="$(soc_ts)"
+    docker exec "$agent" mkdir -p /var/log/panels 2>/dev/null || return 0
+    echo "${ts} ${agent} ${entry}" \
+        | docker exec -i "$agent" tee -a "/var/log/panels/${panel}.log" >/dev/null 2>&1
+}
+
+# Telemetry proses Linux & koneksi outbound ESTABLISHED -> /var/log/soc-telemetry.log
+inject_soc_telemetry() {
+    local agent="$1" entry="$2"
+    local ts
+    ts="$(soc_ts)"
+    echo "${ts} ${agent} ${entry}" \
+        | docker exec -i "$agent" tee -a /var/log/soc-telemetry.log >/dev/null 2>&1
 }
 
 inject_file_write() {

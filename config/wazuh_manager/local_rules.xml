@@ -303,4 +303,148 @@
     </mitre>
   </rule>
 
+  <!-- ============================================ -->
+  <!-- Hosting Panel Logs (CyberPanel / aaPanel)    -->
+  <!-- ============================================ -->
+
+  <rule id="100060" level="10">
+    <decoded_as>cyberpanel-log</decoded_as>
+    <field name="panel_event" type="pcre2">login_failed|auth_failed</field>
+    <description>CyberPanel: Login failed for $(panel_user) from $(srcip) — $(panel_status)</description>
+    <group>attack,bruteforce,panel,panel_auth_fail,</group>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+  </rule>
+
+  <rule id="100061" level="12">
+    <decoded_as>cyberpanel-log</decoded_as>
+    <field name="panel_action" type="pcre2">plugin_install|file_write|config_edit|shell_exec</field>
+    <description>CyberPanel: Sensitive action $(panel_action) by $(panel_user) from $(srcip) — $(panel_target)</description>
+    <group>attack,panel,persistence,</group>
+    <mitre>
+      <id>T1505.003</id>
+    </mitre>
+  </rule>
+
+  <rule id="100062" level="10">
+    <decoded_as>aapanel-log</decoded_as>
+    <field name="panel_event" type="pcre2">login_failed|auth_failed</field>
+    <description>aaPanel: Login failed for $(panel_user) from $(srcip) — $(panel_status)</description>
+    <group>attack,bruteforce,panel,panel_auth_fail,</group>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+  </rule>
+
+  <rule id="100063" level="12">
+    <decoded_as>aapanel-log</decoded_as>
+    <field name="panel_action" type="pcre2">plugin_install|file_write|config_edit|shell_exec|task_create</field>
+    <description>aaPanel: Sensitive action $(panel_action) by $(panel_user) from $(srcip) — $(panel_target)</description>
+    <group>attack,panel,persistence,</group>
+    <mitre>
+      <id>T1505.003</id>
+    </mitre>
+  </rule>
+
+  <rule id="100064" level="13" frequency="5" timeframe="120">
+    <if_matched_group>panel_auth_fail,</if_matched_group>
+    <same_source_ip />
+    <description>Hosting panel: Brute force login from $(srcip)</description>
+    <group>attack,bruteforce,panel,critical,</group>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+  </rule>
+
+  <!-- ============================================ -->
+  <!-- Linux Process Telemetry                      -->
+  <!-- ============================================ -->
+
+  <rule id="100070" level="12">
+    <decoded_as>linux-process</decoded_as>
+    <field name="proc_args" type="pcre2">bash\s+-i|nc\s+.*-e|/dev/tcp/|mkfifo|curl[^"]*\|\s*(ba)?sh|wget[^"]*\|\s*(ba)?sh|python3?\s+-c\s+.*socket</field>
+    <description>Linux Process: Reverse shell / download-and-execute by $(proc_user) — $(proc_comm) (pid $(proc_pid))</description>
+    <group>attack,process,reverseshell,</group>
+    <mitre>
+      <id>T1059.004</id>
+    </mitre>
+  </rule>
+
+  <rule id="100071" level="12">
+    <decoded_as>linux-process</decoded_as>
+    <field name="proc_args" type="pcre2">xmrig|cpuminer|minerd|/tmp/\.(ssh|cache)|ld\.so\.preload</field>
+    <description>Linux Process: Cryptominer / persistence indicator by $(proc_user) — $(proc_comm) (pid $(proc_pid))</description>
+    <group>attack,process,persistence,</group>
+    <mitre>
+      <id>T1496</id>
+    </mitre>
+  </rule>
+
+  <rule id="100072" level="10">
+    <decoded_as>linux-process</decoded_as>
+    <field name="proc_user" type="pcre2">^www-data$|^apache$|^nginx$</field>
+    <field name="proc_args" type="pcre2">/bin/(ba)?sh|/usr/bin/(python|curl|wget)|php\s+.*-r</field>
+    <description>Linux Process: Web user spawned shell/exec by $(proc_user) — $(proc_args)</description>
+    <group>attack,process,webshell,</group>
+    <mitre>
+      <id>T1059.004</id>
+    </mitre>
+  </rule>
+
+  <rule id="100073" level="8">
+    <decoded_as>linux-process</decoded_as>
+    <field name="proc_comm" type="pcre2">^(nc|ncat|socat|xmrig)$</field>
+    <description>Linux Process: Suspicious binary executed by $(proc_user) — $(proc_comm) (pid $(proc_pid))</description>
+    <group>attack,process,</group>
+    <mitre>
+      <id>T1059</id>
+    </mitre>
+  </rule>
+
+  <!-- ============================================ -->
+  <!-- Outbound ESTABLISHED Connections             -->
+  <!-- ============================================ -->
+
+  <rule id="100080" level="12">
+    <decoded_as>outbound-established</decoded_as>
+    <field name="dstport" type="pcre2">^(4444|4445|9001|1337|6667|5555|8081)$</field>
+    <description>Outbound ESTABLISHED: C2/high-risk port $(dstip):$(dstport) by $(proc_user)/$(proc_comm) (pid $(proc_pid))</description>
+    <group>attack,outbound,c2,outbound_est,</group>
+    <mitre>
+      <id>T1071.001</id>
+    </mitre>
+  </rule>
+
+  <rule id="100081" level="10">
+    <decoded_as>outbound-established</decoded_as>
+    <field name="proc_user" type="pcre2">^www-data$|^apache$|^nginx$</field>
+    <field name="dstip" type="pcre2">^(?!10\.|127\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)</field>
+    <description>Outbound ESTABLISHED: Web user connects to external IP $(dstip):$(dstport) — $(proc_comm)</description>
+    <group>attack,outbound,exfil,outbound_est,</group>
+    <mitre>
+      <id>T1041</id>
+    </mitre>
+  </rule>
+
+  <rule id="100082" level="13" frequency="4" timeframe="60">
+    <if_matched_group>outbound_est,</if_matched_group>
+    <same_source_ip />
+    <description>Outbound ESTABLISHED: Repeated beaconing from $(srcip) to external destinations</description>
+    <group>attack,outbound,c2,critical,</group>
+    <mitre>
+      <id>T1071.001</id>
+    </mitre>
+  </rule>
+
+  <rule id="100083" level="9">
+    <decoded_as>outbound-established</decoded_as>
+    <field name="dstport" type="pcre2">^(22|23|3389|3306|5432)$</field>
+    <description>Outbound ESTABLISHED: Unexpected admin/DB port $(dstip):$(dstport) by $(proc_comm)</description>
+    <group>attack,outbound,lateral,</group>
+    <mitre>
+      <id>T1021.001</id>
+    </mitre>
+  </rule>
+
 </group>

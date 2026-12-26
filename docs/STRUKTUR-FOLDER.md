@@ -10,8 +10,8 @@ wazuh-soc-lab/
 │   ├── wazuh_agent/
 │   │   └── local_internal_options.conf   # sca.remote_commands=1 pada agent
 │   ├── wazuh_manager/
-│   │   ├── local_decoder.xml             # Custom decoder Apache, Nginx, Sangfor, WAF
-│   │   ├── local_rules.xml               # Custom rules 100002–100056
+│   │   ├── local_decoder.xml             # Custom decoder Apache, Nginx, Sangfor, WAF, panel & telemetry
+│   │   ├── local_rules.xml               # Custom rules 100002–100083
 │   │   ├── local_internal_options.conf   # analysisd.syscollector_threads=1
 │   │   ├── ossec.conf                    # Manager: syslog receiver, secure, auth, indexer
 │   │   └── shared/wordpress-hosting/
@@ -24,14 +24,14 @@ wazuh-soc-lab/
 │   ├── CASE-STUDY-SEO-CLOAKING.md        # Studi kasus & simulasi SEO Cloaking
 │   ├── STRUKTUR-FOLDER.md                # Dokumen ini
 │   └── screenshots/                      # Screenshot dashboard & simulasi
-├── learning/                             # 13 modul query Wazuh Dashboard
+├── learning/                             # 14 modul query Wazuh Dashboard
 │   ├── README.md
-│   └── 01-discover-basics/ … 13-php2shell-nginx2root/
+│   └── 01-discover-basics/ … 14-process-panel-outbound/
 ├── scripts/
 │   ├── orchestrator.sh                   # Loop injector (NORMAL → ATTACK)
 │   ├── orchestrator.conf                 # Timing, intensity, daftar scenario
 │   ├── inject-common.sh                  # Library fungsi inject
-│   └── scenarios/                        # 14 skrip skenario serangan
+│   └── scenarios/                        # 16 skrip skenario serangan
 ├── .env.example                          # Template kredensial & port
 ├── .github/workflows/ci.yml              # CI lint & validasi
 ├── docker-compose.yml                    # Orkestrasi 6 container

@@ -54,7 +54,7 @@ graph TB
         Shared["🌐 Shared Hosting<br/>5 domain terpisah<br/>Agent: shared-hosting"]
         Multi["🏫 Multi-site Lab<br/>labs.ac.id + 5 subdomain<br/>Agent: multi-site"]
     end
-    Injector["🤖 Log Injector<br/>14 attack scenarios<br/>30s cycle"]
+    Injector["🤖 Log Injector<br/>16 attack scenarios<br/>30s cycle"]
 
     subgraph Wazuh Stack
         Manager["Wazuh Manager<br/>(Syslog UDP receiver,<br/>TCP agent, Auth daemon)"]
@@ -94,6 +94,14 @@ graph TB
     decoder `apache-vhost` memetakannya ke `data.vhost` dan `data.ua` agar query
     di modul `learning/` bekerja. `ossec.conf` memuat `etc/decoders` lebih dulu
     agar decoder kustom ini tidak tertimpa decoder native `web-accesslog`.
+12. **Proses Linux & outbound ESTABLISHED:** `syscollector` (`<processes>yes</processes>`,
+    `<ports all="yes">yes</ports>`, interval `5m`) mengisi index state
+    `wazuh-states-inventory-processes` dan `wazuh-states-inventory-ports`
+    (`interface.state: established`). Injector juga menulis telemetry `PROC` dan
+    `OUTBOUND` ke `/var/log/soc-telemetry.log` untuk alert kustom `100070–100083`.
+13. **Log panel CyberPanel / aaPanel:** agent memantau path panel nyata bila
+    terpasang, serta `/var/log/panels/{cyberpanel,aapanel}.log` untuk simulasi
+    injector (rule `100060–100064`).
 
 ---
 
@@ -109,8 +117,8 @@ graph TB
 │   ├── wazuh_agent/
 │   │   └── local_internal_options.conf # sca.remote_commands=1 untuk policy SCA remote
 │   ├── wazuh_manager/
-│   │   ├── local_decoder.xml          # Custom decoder Apache, Nginx, Sangfor, WAF
-│   │   ├── local_rules.xml            # Custom rules 100002–100056
+│   │   ├── local_decoder.xml          # Custom decoder Apache, Nginx, Sangfor, WAF, panel & telemetry
+│   │   ├── local_rules.xml            # Custom rules 100002–100083
 │   │   ├── local_internal_options.conf
 │   │   ├── ossec.conf                 # Manager config (syslog receiver + indexer)
 │   │   └── shared/wordpress-hosting/
@@ -123,12 +131,12 @@ graph TB
 │   ├── CASE-STUDY-SEO-CLOAKING.md
 │   ├── STRUKTUR-FOLDER.md
 │   └── screenshots/
-├── learning/                          # 13 modul query Wazuh Dashboard
+├── learning/                          # 14 modul query Wazuh Dashboard
 ├── scripts/
 │   ├── orchestrator.sh                # Main entrypoint injector
 │   ├── orchestrator.conf              # Timing, scenarios, intensity
 │   ├── inject-common.sh               # Library fungsi inject
-│   └── scenarios/                     # 14 skrip skenario serangan
+│   └── scenarios/                     # 16 skrip skenario serangan
 ├── .env.example                       # Template kredensial & port
 ├── .github/workflows/ci.yml           # CI lint & validasi
 ├── docker-compose.yml                 # Orkestrasi semua service
@@ -315,6 +323,9 @@ Decoder kustom berikut tersedia di `config/wazuh_manager/local_decoder.xml`:
 | **Nginx error** | `nginx_level`, `nginx_pid`, `srcip`, `uri` / `nginx_msg` |
 | **Sangfor NGAF** | `devid`, `srcip`, `dstip`, `actions`, `attack_type`, `policy`, `type`, `severity` |
 | **WAF** | `srcip`, `dstip`, `actions`, `attack_type`, `rule`, `method`, `uri`, `waf_status` |
+| **CyberPanel / aaPanel** | `panel_event`, `srcip`, `panel_user`, `panel_action`, `panel_target`, `panel_status` |
+| **Linux process (`PROC`)** | `proc_pid`, `proc_ppid`, `proc_user`, `proc_comm`, `proc_args` |
+| **Outbound (`OUTBOUND`)** | `proc_user`, `srcip`, `dstip`, `dstport`, `conn_state`, `proc_pid`, `proc_comm` |
 
 Custom rules di `config/wazuh_manager/local_rules.xml`:
 
@@ -329,6 +340,9 @@ Custom rules di `config/wazuh_manager/local_rules.xml`:
 | 100043–100044 | 10–13 | Apache: high-frequency scan & wp-login brute force |
 | 100050–100052 | 10–12 | PHP2Shell: php-cgi/FPM RCE (`CVE-2012-1823`, `CVE-2019-11043`) & webshell |
 | 100053–100056 | 10–13 | Nginx2Root: nginx traversal/crash (`CVE-2013-2028`) & `www-data → root` privesc |
+| 100060–100064 | 10–13 | CyberPanel/aaPanel: login gagal, brute force & aksi sensitif panel |
+| 100070–100073 | 8–12 | Proses Linux: reverse shell, miner, shell dari web user, binary jaringan |
+| 100080–100083 | 9–13 | Outbound ESTABLISHED: port C2, web user ke IP publik, beaconing, port admin/DB |
 
 ### Menambah Custom Decoder & Rule Baru
 
@@ -396,7 +410,7 @@ Container **injector** otomatis menghasilkan log uji secara periodik — tanpa p
 | `orchestrator.sh` | Main loop: NORMAL → sleep 30s → ATTACK → sleep 30s → repeat |
 | `orchestrator.conf` | Konfigurasi timing, scenario enabled, intensity |
 | `inject-common.sh` | Library: `inject_apache`, `inject_auth`, `inject_syslog`, `inject_file` |
-| `scenarios/*.sh` | 14 scenario scripts untuk berbagai tipe serangan |
+| `scenarios/*.sh` | 16 scenario scripts untuk berbagai tipe serangan |
 
 ### Metode Injection
 
@@ -437,6 +451,8 @@ NORMAL_INJECT="yes"       # Inject traffic normal juga
 | `seo-cloaking` | File create/mod + Apache access | Attack chain lengkap: recon → webshell → cloak → Googlebot crawl → persistence |
 | `php2shell` | Apache access + syslog + FIM | PHP-CGI/FPM RCE → webshell upload & command execution |
 | `nginx2root` | Syslog UDP + Apache access + auth.log | nginx exploit/misconfig → `www-data` → `root` privesc |
+| `panel-logs` | `/var/log/panels/*.log` | CyberPanel/aaPanel login brute force & aksi sensitif panel |
+| `process-c2` | `/var/log/soc-telemetry.log` | Proses Linux mencurigakan & outbound ESTABLISHED ke C2/IP publik |
 
 ---
 
@@ -479,7 +495,10 @@ Log ini akan muncul di Dashboard setelah beberapa detik.
 > pipeline di Indexer dan arahkan Filebeat ke pipeline tersebut).
 
 Contoh decoder Sangfor NGAF & WAF sudah tersedia di `local_decoder.xml`, bisa langsung digunakan.
-Modul belajar query tersedia di [`learning/`](learning/README.md) (13 modul).
+Inventori proses & port ESTABLISHED nyata tersedia di index
+`wazuh-states-inventory-processes` dan `wazuh-states-inventory-ports`
+(`interface.state: established`), sedangkan alert kustom ada di `wazuh-alerts-*`.
+Modul belajar query tersedia di [`learning/`](learning/README.md) (14 modul).
 
 ![Wazuh Dashboard — Discover: SEO alerts](docs/screenshots/wazuh-discover-seo.png)
 *Discover page menampilkan alert FIM dan SCA alerts terkait SEO Cloaking.*
