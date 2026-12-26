@@ -90,8 +90,10 @@ data.proc_user : "www-data" AND data.proc_args : "*bash*"
 
 ## 4. Alert Outbound ESTABLISHED (`100080–100083`)
 
-Telemetry `OUTBOUND user=... srcip=... dstip=... dstport=... state=ESTABLISHED pid=... comm=...`
-di-parse decoder `outbound-established`.
+Telemetry `OUTBOUND user=... srcip=... srcport=... dstip=... dstport=... state=ESTABLISHED pid=... comm=...`
+di-parse decoder `outbound-established`. Sumbernya bisa berasal dari perintah nyata
+`collect-telemetry.sh outbound` via `<log_format>command</log_format>` maupun
+simulasi injector.
 
 ```kql
 rule.id : ("100080" OR "100081" OR "100082" OR "100083")

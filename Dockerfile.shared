@@ -8,7 +8,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       apache2 \
       mariadb-server mariadb-client \
       php php-mysql php-curl php-gd php-mbstring php-xml php-xmlrpc php-zip \
-      curl gnupg lsb-release unzip \
+      curl gnupg lsb-release unzip procps iproute2 \
     && rm -rf /var/lib/apt/lists/* \
     && a2enmod rewrite ssl headers \
     && curl -fsSL -o /tmp/wordpress.tar.gz https://wordpress.org/latest.tar.gz \
@@ -38,7 +38,8 @@ RUN curl -fsSL https://packages.wazuh.com/key/GPG-KEY-WAZUH \
 # Konfigurasi Wazuh agent + auto-registration script
 COPY wazuh-agent-shared.conf /var/ossec/etc/ossec.conf
 COPY register-agent.sh /register-agent.sh
-RUN chmod +x /register-agent.sh
+COPY collect-telemetry.sh /usr/local/bin/collect-telemetry.sh
+RUN chmod +x /register-agent.sh /usr/local/bin/collect-telemetry.sh
 
 EXPOSE 80
 

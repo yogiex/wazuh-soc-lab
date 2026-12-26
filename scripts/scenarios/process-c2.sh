@@ -32,7 +32,7 @@ for agent in "$AGENTS_SHARED" "$AGENTS_MULTI"; do
     inject_soc_telemetry "$agent" \
         'PROC pid=102 ppid=1 user=mysql comm=mariadbd args="/usr/sbin/mariadbd"'
     inject_soc_telemetry "$agent" \
-        "OUTBOUND user=www-data srcip=${LOCAL_IP} dstip=172.23.0.2 dstport=9200 state=ESTABLISHED pid=101 comm=apache2"
+        "OUTBOUND user=www-data srcip=${LOCAL_IP} srcport=48322 dstip=172.23.0.2 dstport=9200 state=ESTABLISHED pid=101 comm=apache2"
 
     # ---- Proses mencurigakan (post-exploit / reverse shell / miner) ----
     inject_soc_telemetry "$agent" \
@@ -49,15 +49,15 @@ for agent in "$AGENTS_SHARED" "$AGENTS_MULTI"; do
     # ---- Outbound ESTABLISHED (C2, web user eksternal, admin/DB port) ----
     for ((i=0; i<COUNT/6; i++)); do
         inject_soc_telemetry "$agent" \
-            "OUTBOUND user=www-data srcip=${LOCAL_IP} dstip=${C2_IP} dstport=4444 state=ESTABLISHED pid=4210 comm=bash"
+            "OUTBOUND user=www-data srcip=${LOCAL_IP} srcport=48322 dstip=${C2_IP} dstport=4444 state=ESTABLISHED pid=4210 comm=bash"
         inject_soc_telemetry "$agent" \
-            "OUTBOUND user=www-data srcip=${LOCAL_IP} dstip=198.51.100.23 dstport=9001 state=ESTABLISHED pid=4213 comm=xmrig"
+            "OUTBOUND user=www-data srcip=${LOCAL_IP} srcport=48322 dstip=198.51.100.23 dstport=9001 state=ESTABLISHED pid=4213 comm=xmrig"
     done
     for ((i=0; i<COUNT/10; i++)); do
         inject_soc_telemetry "$agent" \
-            "OUTBOUND user=www-data srcip=${LOCAL_IP} dstip=8.8.8.8 dstport=443 state=ESTABLISHED pid=4211 comm=curl"
+            "OUTBOUND user=www-data srcip=${LOCAL_IP} srcport=48322 dstip=8.8.8.8 dstport=443 state=ESTABLISHED pid=4211 comm=curl"
         inject_soc_telemetry "$agent" \
-            "OUTBOUND user=root srcip=${LOCAL_IP} dstip=203.0.113.90 dstport=22 state=ESTABLISHED pid=4300 comm=ssh"
+            "OUTBOUND user=root srcip=${LOCAL_IP} srcport=48322 dstip=203.0.113.90 dstport=22 state=ESTABLISHED pid=4300 comm=ssh"
     done
 done
 

@@ -33,6 +33,7 @@ Simulasi pengumpulan log dari **Sangfor NGAF**, **Web Application Firewall (WAF)
 - [Tech Stack](#-tech-stack)
 - [Arsitektur](#-arsitektur)
 - [Struktur Folder](#-struktur-folder)
+- [Syscollector & Logcollector](docs/SYSCOLLECTOR-LOGCOLLECTOR.md)
 - [Persyaratan](#-persyaratan)
 - [Cara Menjalankan](#-cara-menjalankan)
 - [Konfigurasi & Kustomisasi](#-konfigurasi--kustomisasi)
@@ -97,8 +98,10 @@ graph TB
 12. **Proses Linux & outbound ESTABLISHED:** `syscollector` (`<processes>yes</processes>`,
     `<ports all="yes">yes</ports>`, interval `5m`) mengisi index state
     `wazuh-states-inventory-processes` dan `wazuh-states-inventory-ports`
-    (`interface.state: established`). Injector juga menulis telemetry `PROC` dan
-    `OUTBOUND` ke `/var/log/soc-telemetry.log` untuk alert kustom `100070–100083`.
+    (`interface.state: established`). `logcollector` juga menjalankan
+    [collect-telemetry.sh](collect-telemetry.sh) tiap 60 detik (`ps`/`ss`) dan
+    membaca telemetry simulasi injector, untuk alert kustom `100070–100083`.
+    Detail konfigurasi ada di [SYSCOLLECTOR-LOGCOLLECTOR.md](docs/SYSCOLLECTOR-LOGCOLLECTOR.md).
 13. **Log panel CyberPanel / aaPanel:** agent memantau path panel nyata bila
     terpasang, serta `/var/log/panels/{cyberpanel,aapanel}.log` untuk simulasi
     injector (rule `100060–100064`).
@@ -130,6 +133,7 @@ graph TB
 ├── docs/                              # Studi kasus & dokumentasi
 │   ├── CASE-STUDY-SEO-CLOAKING.md
 │   ├── STRUKTUR-FOLDER.md
+│   ├── SYSCOLLECTOR-LOGCOLLECTOR.md # Detail syscollector & logcollector agent
 │   └── screenshots/
 ├── learning/                          # 14 modul query Wazuh Dashboard
 ├── scripts/
@@ -325,7 +329,7 @@ Decoder kustom berikut tersedia di `config/wazuh_manager/local_decoder.xml`:
 | **WAF** | `srcip`, `dstip`, `actions`, `attack_type`, `rule`, `method`, `uri`, `waf_status` |
 | **CyberPanel / aaPanel** | `panel_event`, `srcip`, `panel_user`, `panel_action`, `panel_target`, `panel_status` |
 | **Linux process (`PROC`)** | `proc_pid`, `proc_ppid`, `proc_user`, `proc_comm`, `proc_args` |
-| **Outbound (`OUTBOUND`)** | `proc_user`, `srcip`, `dstip`, `dstport`, `conn_state`, `proc_pid`, `proc_comm` |
+| **Outbound (`OUTBOUND`)** | `proc_user`, `srcip`, `srcport`, `dstip`, `dstport`, `conn_state`, `proc_pid`, `proc_comm` |
 
 Custom rules di `config/wazuh_manager/local_rules.xml`:
 

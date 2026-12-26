@@ -50,6 +50,6 @@
 
 <decoder name="outbound-established">
   <prematch>^OUTBOUND user=</prematch>
-  <regex type="pcre2">^OUTBOUND user=(\S+) srcip=(\S+) dstip=(\S+) dstport=(\d+) state=(\S+) pid=(\d+) comm=(\S+)</regex>
-  <order>proc_user, srcip, dstip, dstport, conn_state, proc_pid, proc_comm</order>
+  <regex type="pcre2">^OUTBOUND user=(\S+) srcip=(\S+) srcport=(\d+) dstip=(\S+) dstport=(\d+) state=(\S+) pid=(\d+) comm=(\S+)</regex>
+  <order>proc_user, srcip, srcport, dstip, dstport, conn_state, proc_pid, proc_comm</order>
 </decoder>

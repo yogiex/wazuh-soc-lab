@@ -23,6 +23,7 @@ wazuh-soc-lab/
 ├── docs/
 │   ├── CASE-STUDY-SEO-CLOAKING.md        # Studi kasus & simulasi SEO Cloaking
 │   ├── STRUKTUR-FOLDER.md                # Dokumen ini
+│   └── SYSCOLLECTOR-LOGCOLLECTOR.md      # Detail syscollector & logcollector
 │   └── screenshots/                      # Screenshot dashboard & simulasi
 ├── learning/                             # 14 modul query Wazuh Dashboard
 │   ├── README.md
@@ -40,6 +41,7 @@ wazuh-soc-lab/
 ├── Dockerfile.multi-site                 # Ubuntu + Apache + agent
 ├── entrypoint.sh                         # Startup multi-site
 ├── entrypoint-wordpress.sh               # Startup shared hosting (auto DB + WP)
+├── collect-telemetry.sh                  # Collector nyata ps & ss (dipanggil logcollector)
 ├── register-agent.sh                     # Auto-register agent via Wazuh API
 ├── shared-hosting.conf                   # 5 VirtualHost domain*.ac.id
 ├── multi-site.conf                       # 6 VirtualHost labs.ac.id + subdomain

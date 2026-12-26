@@ -4,7 +4,7 @@ ENV DEBIAN_FRONTEND=noninteractive
 
 # hadolint ignore=DL3008
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    apache2 curl gnupg lsb-release \
+    apache2 curl gnupg lsb-release procps iproute2 \
     && rm -rf /var/lib/apt/lists/*
 
 RUN a2enmod rewrite ssl headers
@@ -39,7 +39,8 @@ RUN curl -fsSL https://packages.wazuh.com/key/GPG-KEY-WAZUH \
 
 COPY wazuh-agent-multisite.conf /var/ossec/etc/ossec.conf
 COPY register-agent.sh /register-agent.sh
-RUN chmod +x /register-agent.sh
+COPY collect-telemetry.sh /usr/local/bin/collect-telemetry.sh
+RUN chmod +x /register-agent.sh /usr/local/bin/collect-telemetry.sh
 
 EXPOSE 80
 
