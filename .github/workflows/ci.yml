@@ -29,19 +29,16 @@ jobs:
       - uses: actions/checkout@v4
       - uses: hadolint/hadolint-action@v3.1.0
         with:
-          ignore: DL3018
-        with:
           dockerfile: Dockerfile.injector
-      - uses: hadolint/hadolint-action@v3.1.0
-        with:
           ignore: DL3018
+      - uses: hadolint/hadolint-action@v3.1.0
         with:
           dockerfile: Dockerfile.shared
+          ignore: DL3018
       - uses: hadolint/hadolint-action@v3.1.0
         with:
-          ignore: DL3018
-        with:
           dockerfile: Dockerfile.multi-site
+          ignore: DL3018
 
   yamllint:
     name: YAML lint
