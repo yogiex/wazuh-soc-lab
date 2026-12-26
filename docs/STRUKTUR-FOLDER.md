@@ -4,11 +4,13 @@
 wazuh-soc-lab/
 ├── config/
 │   ├── wazuh_indexer/
-│   │   ├── ingest-attack-type.json       # Pipeline: rule.mitre.technique → data.attack_type
+│   │   ├── ingest-attack-type.json       # Contoh pipeline opsional (belum dipasang)
 │   │   └── opensearch.yml                # Konfigurasi Wazuh Indexer (OpenSearch)
 │   ├── wazuh_indexer_ssl_certs/          # Sertifikat SSL (di-generate, gitignored)
+│   ├── wazuh_agent/
+│   │   └── local_internal_options.conf   # sca.remote_commands=1 pada agent
 │   ├── wazuh_manager/
-│   │   ├── local_decoder.xml             # Custom decoder Sangfor NGAF & WAF
+│   │   ├── local_decoder.xml             # Custom decoder Apache, Nginx, Sangfor, WAF
 │   │   ├── local_rules.xml               # Custom rules 100002–100056
 │   │   ├── local_internal_options.conf   # analysisd.syscollector_threads=1
 │   │   ├── ossec.conf                    # Manager: syslog receiver, secure, auth, indexer
@@ -53,7 +55,7 @@ wazuh-soc-lab/
 |----------|-------|
 | `wazuh-indexer` | Penyimpanan & pencarian alert/event (OpenSearch) |
 | `wazuh-manager` | Penerima syslog UDP 1514, TCP 1514 agent, analisis decoder/rule |
-| `wazuh-dashboard` | UI visualisasi & Discover (HTTPS port 5601) |
+| `wazuh-dashboard` | UI visualisasi & Discover (HTTPS port 5601, loopback) |
 | `shared-hosting` | 5 domain WordPress + Wazuh agent (FIM via group config) |
 | `multi-site` | Portal `labs.ac.id` + 5 subdomain + Wazuh agent |
 | `injector` | Generator log normal & serangan otomatis tiap 30 detik |

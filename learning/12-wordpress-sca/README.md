@@ -175,6 +175,12 @@ Wazuh otomatis mendorong semua file di group folder ke agent dan menyimpannya di
 </sca>
 ```
 
+Semua check di policy memakai command (`c:`). Karena policy berada di
+`etc/shared/`, Wazuh menganggapnya *remote policy* dan mewajibkan
+`sca.remote_commands=1` di agent (default `0` membuat check berstatus `INVALID`).
+`config/wazuh_agent/local_internal_options.conf` sudah di-mount ke kedua agent
+untuk ini.
+
 Agent `shared-hosting` otomatis dimasukkan ke group `wordpress-hosting` oleh
 `register-agent.sh` saat pertama kali dijalankan. Jika perlu assign ulang:
 

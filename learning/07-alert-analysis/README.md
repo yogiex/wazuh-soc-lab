@@ -130,11 +130,16 @@ GET wazuh-alerts-*/_search
 }
 ```
 
-### 5b. data.attack_type — dari syslog injector + ingest pipeline
+### 5b. data.attack_type — dari syslog injector (opsional: ingest pipeline)
 
-Field `data.attack_type` muncul dari 2 sumber:
-1. **Syslog (Sangfor / WAF):** injector langsung menulis `attack_type="SQL Injection"` → di-parse decoder
-2. **Ingest pipeline:** OpenSearch otomatis copy `rule.mitre.technique[0]` → `data.attack_type` saat indexing
+Field `data.attack_type` muncul dari:
+1. **Syslog (Sangfor / WAF):** injector langsung menulis `attack_type="SQL Injection"` → di-parse decoder (aktif di lab ini)
+2. **Ingest pipeline opsional:** `config/wazuh_indexer/ingest-attack-type.json`
+   adalah contoh pipeline untuk menyalin `rule.mitre.technique[0]` →
+   `data.attack_type`, **belum dipasang otomatis** di lab ini. Bila ingin
+   menggunakannya, daftarkan pipeline di Indexer dan arahkan Filebeat ke sana.
+
+Untuk alert agent tanpa pipeline, gunakan `rule.mitre.technique` (lihat 5a).
 
 **KQL — cari attack_type langsung:**
 ```
@@ -167,11 +172,11 @@ GET wazuh-alerts-*/_search
 
 | Aspek | `rule.mitre.technique` | `data.attack_type` |
 |---|---|---|
-| Sumber | Tag `<mitre>` di rules | Syslog injector + ingest pipeline |
+| Sumber | Tag `<mitre>` di rules | Field `attack_type` di syslog Sangfor/WAF |
 | Tipe data | Array (bisa multi-value) | String (single value) |
-| Cakupan | Semua alert (Apache, FIM, syslog) | Syslog Sangfor/WAF + pipeline-copy |
+| Cakupan | Semua alert (Apache, FIM, syslog) | Syslog Sangfor/WAF (+ agent bila pipeline opsional dipasang) |
 | Query | `rule.mitre.technique : "Web Shell"` | `data.attack_type : "Web Shell"` |
-| Availability | Semua rule dengan MITRE tag | Perlu injector atau pipeline |
+| Availability | Semua rule dengan MITRE tag | Perlu injector (atau pipeline opsional) |
 
 ## 6. Query WAF + Domain Timeline
 

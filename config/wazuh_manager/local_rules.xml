@@ -110,12 +110,14 @@
     NOTE: Child rules of syscheck events use <if_sid> only:
       550 = file modified, 554 = file added, 553 = file deleted.
       <match>, <regex>, <field> are not evaluated on these events here.
+    Rule 100020 & 100021 membawa group `fim_base,` yang dipakai 100030 untuk
+    korelasi via <if_matched_group> (satu SID tidak bisa mencakup 550 + 554).
   -->
 
   <rule id="100020" level="7">
     <if_sid>550</if_sid>
     <description>FIM: File modified in webroot</description>
-    <group>fim,syscheck,</group>
+    <group>fim,syscheck,fim_base,</group>
     <mitre>
       <id>T1565.001</id>
     </mitre>
@@ -124,7 +126,7 @@
   <rule id="100021" level="5">
     <if_sid>554</if_sid>
     <description>FIM: New file created in webroot</description>
-    <group>fim,syscheck,</group>
+    <group>fim,syscheck,fim_base,</group>
     <mitre>
       <id>T1505.003</id>
     </mitre>
@@ -142,17 +144,11 @@
   <!-- ============================================ -->
   <!-- SEO Cloaking Detection Rules                 -->
   <!-- ============================================ -->
-  <!-- Correlation helper: must be level >= 1 so analysisd records each FIM
-       event in sid_prev_matched (level-0 rules do not populate it).
-       100030 then matches 4 such events within 120s on the same agent. -->
-  <rule id="100025" level="3">
-    <if_sid>550,554</if_sid>
-    <description>SEO Cloaking FIM base event (correlation helper)</description>
-    <group>seo_cloaking,</group>
-  </rule>
-
+  <!-- 100020/100021 adalah rule akhir untuk event 550/554 sehingga keduanya
+       tercatat di group_prev_matched; 100030 mengkorelasi 4 event bertanda
+       `fim_base,` pada agent yang sama dalam 120 detik. -->
   <rule id="100030" level="12" frequency="4" timeframe="120">
-    <if_matched_sid>100025</if_matched_sid>
+    <if_matched_group>fim_base,</if_matched_group>
     <same_agent />
     <description>SEO Cloaking: Multiple file changes in webroot — possible SEO cloaking campaign</description>
     <group>fim,seo_cloaking,critical,</group>

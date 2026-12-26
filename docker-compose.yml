@@ -62,8 +62,9 @@ services:
       - ./config/wazuh_manager/shared/wordpress-hosting/agent.conf:/var/ossec/etc/shared/wordpress-hosting/agent.conf:ro
       - ./config/wazuh_manager/shared/wordpress-hosting/sca/wordpress_hardening.yml:/var/ossec/etc/shared/wordpress-hosting/sca/wordpress_hardening.yml:ro
     ports:
-      - "1514:1514/udp"
-      - "1515:1515"
+      # Loopback by default; ubah ke 0.0.0.0 bila menerima syslog/agent dari host lain
+      - "127.0.0.1:1514:1514/udp"
+      - "127.0.0.1:1515:1515"
       - "127.0.0.1:55000:55000"
     healthcheck:
       test: ["CMD-SHELL", "curl -sf -k -u ${API_USERNAME:-wazuh}:${API_PASSWORD:-MyS3cur3P@ss!} https://localhost:55000/security/user/authenticate >/dev/null"]
@@ -90,8 +91,6 @@ services:
       - "WAZUH_API_URL=https://wazuh-manager"
       - "API_USERNAME=${API_USERNAME:-wazuh}"
       - "API_PASSWORD=${API_PASSWORD:-MyS3cur3P@ss!}"
-      - "DASHBOARD_USERNAME=${DASHBOARD_USERNAME:-kibanaserver}"
-      - "DASHBOARD_PASSWORD=${DASHBOARD_PASSWORD:-kibanaserver}"
       - "PATTERN=wazuh-alerts-*"
       - "CHECKS_PATTERN=true"
       - "CHECKS_TEMPLATE=true"
@@ -126,7 +125,7 @@ services:
       - ./config/wazuh_dashboard/opensearch_dashboards.yml:/usr/share/wazuh-dashboard/config/opensearch_dashboards.yml:ro
       - ./config/wazuh_dashboard/wazuh.yml:/usr/share/wazuh-dashboard/data/wazuh/config/wazuh.yml:ro
     ports:
-      - "${DASHBOARD_PORT:-5601}:5601"
+      - "127.0.0.1:${DASHBOARD_PORT:-5601}:5601"
     networks:
       - wazuh-net
 
@@ -139,6 +138,8 @@ services:
         - WAZUH_MANAGER=wazuh-manager
     container_name: shared-hosting
     hostname: shared-hosting
+    volumes:
+      - ./config/wazuh_agent/local_internal_options.conf:/var/ossec/etc/local_internal_options.conf:ro
     environment:
       - "WAZUH_MANAGER=wazuh-manager"
       - "WAZUH_API_USER=${API_USERNAME:-wazuh}"
@@ -160,6 +161,8 @@ services:
         - WAZUH_MANAGER=wazuh-manager
     container_name: multi-site
     hostname: multi-site
+    volumes:
+      - ./config/wazuh_agent/local_internal_options.conf:/var/ossec/etc/local_internal_options.conf:ro
     environment:
       - "WAZUH_MANAGER=wazuh-manager"
       - "WAZUH_API_USER=${API_USERNAME:-wazuh}"

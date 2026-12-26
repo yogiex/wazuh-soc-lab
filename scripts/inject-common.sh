@@ -41,7 +41,8 @@ random_ua() {
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36"
         "curl/7.88.1"
         "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)"
-        "python-requests/2.31.0"
+        # python-requests sengaja tidak masuk traffic normal: termasuk
+        # regex rule 100042 (scanner UA level 10) sehingga baseline bersih.
     )
     echo "${agents[$RANDOM % ${#agents[@]}]}"
 }

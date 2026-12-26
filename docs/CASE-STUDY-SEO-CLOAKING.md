@@ -91,7 +91,7 @@ Sepanjang 2021–2026, ribuan situs pemerintah dan pendidikan di Indonesia menja
 
 Vektor serangan **bukan** melalui `.htaccess` melainkan **modifikasi langsung `index.php`** — file inti WordPress. Ini lebih siluman karena:
 
-- `.htaccess` tidak berubah → rule FIM `.htaccess` (100022) tidak trigger
+- `.htaccess` tidak berubah → rule FIM modifikasi (100020) tidak trigger
 - `index.php` jarang dimonitor (dianggap statis setelah instalasi)
 - Backdoor tersembunyi di `wp-config.php` — file yang sering diabaikan
 
