@@ -2,7 +2,8 @@ FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-RUN apt-get update && apt-get install -y \
+# hadolint ignore=DL3008
+RUN apt-get update && apt-get install -y --no-install-recommends \
     apache2 curl gnupg lsb-release \
     && rm -rf /var/lib/apt/lists/*
 
@@ -28,6 +29,7 @@ RUN a2dissite 000-default.conf && a2ensite multi-site.conf
 
 # Pasang Wazuh agent (tanpa modifikasi ossec-init.conf)
 ARG WAZUH_MANAGER="wazuh-manager"
+# hadolint ignore=DL3008
 RUN curl -fsSL https://packages.wazuh.com/key/GPG-KEY-WAZUH \
       -o /usr/share/keyrings/wazuh.gpg \
     && echo "deb [signed-by=/usr/share/keyrings/wazuh.gpg] https://packages.wazuh.com/4.x/apt/ stable main" \

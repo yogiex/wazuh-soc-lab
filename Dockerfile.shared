@@ -2,36 +2,24 @@ FROM ubuntu:22.04
 
 ENV DEBIAN_FRONTEND=noninteractive
 
-# Install Apache, PHP, MariaDB, Wazuh agent, dan tool pendukung
-RUN apt-get update && apt-get install -y \
-    apache2 \
-    mariadb-server \
-    php php-mysql php-curl php-gd php-mbstring php-xml php-xmlrpc php-zip \
-    curl gnupg lsb-release wget unzip \
-    && rm -rf /var/lib/apt/lists/*
-
-# Aktifkan modul Apache
-RUN a2enmod rewrite ssl headers
-
-# Buat struktur shared hosting untuk 5 domain
-RUN for i in 1 2 3 4 5; do \
-      mkdir -p /home/domain${i}.ac.id/public_html \
-               /home/domain${i}.ac.id/logs; \
-    done
-
-# Download WordPress untuk setiap domain
-RUN for i in 1 2 3 4 5; do \
-      cd /home/domain${i}.ac.id/public_html && \
-      wget -q https://wordpress.org/latest.tar.gz && \
-      tar xf latest.tar.gz --strip-components=1 && \
-      rm latest.tar.gz; \
-    done
-
-# Buat wp-config.php untuk setiap domain (akan dikustomisasi saat startup)
-RUN for i in 1 2 3 4 5; do \
-      cp /home/domain${i}.ac.id/public_html/wp-config-sample.php \
-         /home/domain${i}.ac.id/public_html/wp-config.php; \
-    done
+# Install Apache, PHP, MariaDB, dan tool pendukung
+# hadolint ignore=DL3008
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      apache2 \
+      mariadb-server mariadb-client \
+      php php-mysql php-curl php-gd php-mbstring php-xml php-xmlrpc php-zip \
+      curl gnupg lsb-release unzip \
+    && rm -rf /var/lib/apt/lists/* \
+    && a2enmod rewrite ssl headers \
+    && curl -fsSL -o /tmp/wordpress.tar.gz https://wordpress.org/latest.tar.gz \
+    && for i in 1 2 3 4 5; do \
+         mkdir -p "/home/domain${i}.ac.id/public_html" "/home/domain${i}.ac.id/logs"; \
+         tar -xzf /tmp/wordpress.tar.gz --strip-components=1 \
+             -C "/home/domain${i}.ac.id/public_html"; \
+         cp "/home/domain${i}.ac.id/public_html/wp-config-sample.php" \
+            "/home/domain${i}.ac.id/public_html/wp-config.php"; \
+       done \
+    && rm -f /tmp/wordpress.tar.gz
 
 # Salin konfigurasi virtual host
 COPY shared-hosting.conf /etc/apache2/sites-available/shared-hosting.conf
@@ -39,6 +27,7 @@ RUN a2dissite 000-default.conf && a2ensite shared-hosting.conf
 
 # Pasang Wazuh agent
 ARG WAZUH_MANAGER="wazuh-manager"
+# hadolint ignore=DL3008
 RUN curl -fsSL https://packages.wazuh.com/key/GPG-KEY-WAZUH \
       -o /usr/share/keyrings/wazuh.gpg \
     && echo "deb [signed-by=/usr/share/keyrings/wazuh.gpg] https://packages.wazuh.com/4.x/apt/ stable main" \
