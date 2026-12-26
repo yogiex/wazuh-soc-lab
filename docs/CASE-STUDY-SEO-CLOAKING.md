@@ -21,7 +21,7 @@ Sepanjang 2021–2026, ribuan situs pemerintah dan pendidikan di Indonesia menja
 
 ### 1.2 Mengapa Domain Universitas?
 
-```
+```text
 ┌─────────────────────────────────────────────────────────┐
 │  Alasan domain .ac.id menjadi target utama:             │
 │                                                         │
@@ -50,7 +50,7 @@ Sepanjang 2021–2026, ribuan situs pemerintah dan pendidikan di Indonesia menja
 
 ### 2.1 Arsitektur Serangan
 
-```
+```text
                           ┌──────────────────┐
                           │   Attacker        │
                           │   (C2 Server)     │
@@ -245,6 +245,7 @@ curl -s -I -A "Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bo
 ```
 
 **Indikator Cloaking:**
+
 - Title tag berbeda antara normal vs Googlebot
 - HTTP status berbeda (200 normal → 301 redirect untuk Googlebot)
 - Response time berbeda signifikan
@@ -289,6 +290,7 @@ Apache access log pattern:
 ```
 
 Indikator di log:
+
 - **Googlebot** ke URL yang tidak umum (bukan URL canonical)
 - Response size berbeda untuk Googlebot vs user biasa
 - Crawl rate abnormal dari Googlebot IP
@@ -347,7 +349,7 @@ RewriteRule ^(.*)$ https://judionline.xyz/ [L,R=302]
 
 ### 4.3 Database Artifacts
 
-```
+```text
 wp_options table:
   ┌──────────────────────────────┬──────────────────────────────────┐
   │ option_name                   │ option_value                   │
@@ -669,28 +671,33 @@ docker exec injector bash /scripts/scenarios/seo-cloaking.sh
 ### 7.4 Detection Queries di Wazuh Dashboard
 
 **KQL — Deteksi Modifikasi index.php:**
-```
+
+```kql
 syscheck.path : "index.php" AND (rule.id : "550" OR rule.id : "100020")
 ```
 
 **KQL — Deteksi File Security.php Baru:**
-```
+
+```kql
 syscheck.path : "security.php" AND (rule.id : "554" OR rule.id : "100021")
 ```
 
 **KQL — Googlebot Crawl ke Halaman Mencurigakan:**
-```
+
+```kql
 rule.id : "100034"
 ```
 
 **KQL — Forensik Timeline Multi-Source:**
-```
+
+```kql
 (rule.id : "100020" OR rule.id : "100021" OR rule.id : "100030" OR rule.id : "100034")
 AND agent.name : "shared-hosting"
 ```
 
 **Dev Tools — Full Attack Reconstruction:**
-```
+
+```kql
 GET wazuh-alerts-*/_search
 {
   "query": {

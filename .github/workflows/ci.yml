@@ -27,13 +27,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: hadolint/hadolint-action@v3
+      - uses: hadolint/hadolint-action@v3.1.0
         with:
           dockerfile: Dockerfile.injector
-      - uses: hadolint/hadolint-action@v3
+      - uses: hadolint/hadolint-action@v3.1.0
         with:
           dockerfile: Dockerfile.shared
-      - uses: hadolint/hadolint-action@v3
+      - uses: hadolint/hadolint-action@v3.1.0
         with:
           dockerfile: Dockerfile.multi-site
 
@@ -42,14 +42,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: ibiqlik/action-yamllint@v3
-        with:
-          config_file: .yamllint.yml
-          file_or_dir: |
-            docker-compose.yml
-            config/wazuh_dashboard/opensearch_dashboards.yml
-            config/wazuh_dashboard/wazuh.yml
-            config/wazuh_indexer/opensearch.yml
+      - name: Install yamllint
+        run: pip install --quiet yamllint
+      - name: Run yamllint
+        run: |
+          yamllint -c .yamllint.yml \
+            docker-compose.yml \
+            config/wazuh_dashboard/opensearch_dashboards.yml \
+            config/wazuh_dashboard/wazuh.yml \
+            config/wazuh_indexer/opensearch.yml \
             config/wazuh_manager/shared/wordpress-hosting/sca/wordpress_hardening.yml
 
   json-validate:
