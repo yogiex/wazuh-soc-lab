@@ -100,3 +100,30 @@ checks:
     condition: none
     rules:
       - c:sh -c "cd $wp_dirs; ls index*.php 2>/dev/null" -> r:^index\.php$
+
+  - id: 100009
+    title: "PHP hardening: No .php webshell in wp-content/uploads"
+    description: "Folder uploads tidak boleh berisi file .php (vektor PHP2Shell)"
+    rationale: "Webshell di uploads dieksekusi langsung oleh PHP-FPM/CGI setelah RCE"
+    remediation: "rm -f $wp_dirs/wp-content/uploads/*.php"
+    condition: none
+    rules:
+      - c:sh -c "ls $wp_dirs/wp-content/uploads/*.php 2>/dev/null" -> r:\.php$
+
+  - id: 100010
+    title: "PHP hardening: allow_url_include disabled in php.ini"
+    description: "allow_url_include = Off wajib untuk mencegah php://input RCE (CVE-2012-1823)"
+    rationale: "allow_url_include=On memungkinkan injeksi php://input lewat php-cgi"
+    remediation: "Set allow_url_include = Off di /etc/php/*/apache2/php.ini lalu restart Apache"
+    condition: all
+    rules:
+      - c:grep -hE '^allow_url_include\s*=' /etc/php/*/apache2/php.ini 2>/dev/null -> r:Off
+
+  - id: 100011
+    title: "PHP hardening: dangerous shell functions disabled"
+    description: "disable_functions harus memuat system, exec, shell_exec"
+    rationale: "Menonaktifkan system/exec memutus rantai PHP2Shell → command execution"
+    remediation: "Tambahkan disable_functions = system,exec,shell_exec,passthru di php.ini"
+    condition: all
+    rules:
+      - c:grep -hE '^disable_functions\s*=' /etc/php/*/apache2/php.ini 2>/dev/null -> r:system.*exec.*shell_exec

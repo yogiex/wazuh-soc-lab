@@ -57,7 +57,7 @@ curl -s -k "https://localhost:55000/agents?q=group=agent-group-0&pretty=true" \
 ## 5. Detail Agent Spesifik
 
 ```bash
-curl -s -k "https://localhost:55000/agents/002?pretty=true" \
+curl -s -k "https://localhost:55000/agents/001?pretty=true" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -72,7 +72,7 @@ curl -s -k "https://localhost:55000/agents/groups?pretty=true" \
 
 ```bash
 curl -s -k -X PUT \
-  "https://localhost:55000/agents/002/group/wordpress-hosting?pretty=true" \
+  "https://localhost:55000/agents/001/group/wordpress-hosting?pretty=true" \
   -H "Authorization: Bearer $TOKEN"
 ```
 
@@ -96,7 +96,7 @@ curl -s -k "https://localhost:55000/agents?q=status=Active,name~shared&pretty=tr
 
 Via API manager, query FIM events (syscheck):
 ```bash
-curl -s -k "https://localhost:55000/syscheck/002?pretty=true" \
+curl -s -k "https://localhost:55000/syscheck/001?pretty=true" \
   -H "Authorization: Bearer $TOKEN"
 ```
 

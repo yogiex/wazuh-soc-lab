@@ -107,9 +107,9 @@
   <!-- FIM Custom Rules                             -->
   <!-- ============================================ -->
   <!--
-    NOTE: Wazuh 4.14.5 limitation — <match>, <regex>, <field> do NOT work
-    in child rules of syscheck events. Only <if_sid> conditions are evaluated.
-    See research notes in AGENTS.md for details.
+    NOTE: Child rules of syscheck events use <if_sid> only:
+      550 = file modified, 554 = file added, 553 = file deleted.
+      <match>, <regex>, <field> are not evaluated on these events here.
   -->
 
   <rule id="100020" level="7">
@@ -142,17 +142,18 @@
   <!-- ============================================ -->
   <!-- SEO Cloaking Detection Rules                 -->
   <!-- ============================================ -->
-  <!-- Intermediate rule (level 0 = no alert) to aggregate FIM events for
-       statistical detection. Required because if_matched_sid in Wazuh 4.14.5
-       does NOT accept comma-separated rule IDs. -->
-  <rule id="100025" level="0">
+  <!-- Correlation helper: must be level >= 1 so analysisd records each FIM
+       event in sid_prev_matched (level-0 rules do not populate it).
+       100030 then matches 4 such events within 120s on the same agent. -->
+  <rule id="100025" level="3">
     <if_sid>550,554</if_sid>
-    <description>SEO Cloaking FIM base event (internal)</description>
+    <description>SEO Cloaking FIM base event (correlation helper)</description>
     <group>seo_cloaking,</group>
   </rule>
 
   <rule id="100030" level="12" frequency="4" timeframe="120">
     <if_matched_sid>100025</if_matched_sid>
+    <same_agent />
     <description>SEO Cloaking: Multiple file changes in webroot — possible SEO cloaking campaign</description>
     <group>fim,seo_cloaking,critical,</group>
     <mitre>
@@ -161,13 +162,148 @@
   </rule>
 
   <rule id="100034" level="7">
-    <if_sid>31100</if_sid>
-    <field name="full_log" type="pcre2">[Gg]ooglebot|[Bb]ingbot|[Yy]andex</field>
-    <field name="data.url" type="pcre2">security|cloak|data-alumni</field>
+    <decoded_as>apache-vhost</decoded_as>
+    <field name="ua" type="pcre2">[Gg]ooglebot|[Bb]ingbot|[Yy]andex</field>
+    <field name="uri" type="pcre2">security|cloak|data-alumni</field>
     <description>SEO Cloaking: Googlebot accessing suspicious cloaking path</description>
     <group>seo_cloaking,recon,</group>
     <mitre>
       <id>T1595</id>
+    </mitre>
+  </rule>
+
+  <!-- ============================================ -->
+  <!-- Apache Web Attack Rules (decoder: apache-vhost)-->
+  <!-- ============================================ -->
+
+  <rule id="100040" level="12">
+    <decoded_as>apache-vhost</decoded_as>
+    <field name="uri" type="pcre2">UNION\+?SELECT|OR\+?'1'%3D'1|WAITFOR\+DELAY|BENCHMARK\(|ORDER\+BY\+[0-9]|AND\+1%3D[12]|FROM\+wp_users</field>
+    <description>Apache: SQL Injection attempt from $(srcip) on $(vhost) — $(uri)</description>
+    <group>attack,sqli,web,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="100041" level="12">
+    <decoded_as>apache-vhost</decoded_as>
+    <field name="uri" type="pcre2">%3Cscript%3E|%3Cimg\+src|%3Csvg\+onload|%3Ciframe|javascript:|alert\(1\)|%3C%73%63%72%69%70%74</field>
+    <description>Apache: Cross-Site Scripting attempt from $(srcip) on $(vhost) — $(uri)</description>
+    <group>attack,xss,web,</group>
+    <mitre>
+      <id>T1189</id>
+    </mitre>
+  </rule>
+
+  <rule id="100042" level="10">
+    <decoded_as>apache-vhost</decoded_as>
+    <field name="ua" type="pcre2">WPScan|Nikto|WhatWeb|sqlmap|Nmap|dirbuster|XSSer|Go-http-client|python-requests</field>
+    <description>Apache: Automated scanner / suspicious User-Agent from $(srcip) on $(vhost) — $(ua)</description>
+    <group>attack,recon,scanner,web,</group>
+    <mitre>
+      <id>T1595</id>
+    </mitre>
+  </rule>
+
+  <rule id="100043" level="13" frequency="10" timeframe="60">
+    <if_matched_sid>100042</if_matched_sid>
+    <same_source_ip />
+    <description>Apache: High-frequency automated attack from $(srcip) on $(vhost)</description>
+    <group>attack,recon,scanner,web,</group>
+    <mitre>
+      <id>T1595</id>
+    </mitre>
+  </rule>
+
+  <rule id="100044" level="10" frequency="8" timeframe="60">
+    <decoded_as>apache-vhost</decoded_as>
+    <field name="uri" type="pcre2">/wp-login\.php</field>
+    <field name="method">POST</field>
+    <same_source_ip />
+    <description>Apache: WordPress login brute force from $(srcip) on $(vhost)</description>
+    <group>attack,bruteforce,web,</group>
+    <mitre>
+      <id>T1110.001</id>
+    </mitre>
+  </rule>
+
+  <!-- ============================================ -->
+  <!-- PHP2Shell Detection (php-cgi / PHP-FPM → webshell) -->
+  <!-- Refs: CVE-2012-1823, CVE-2019-11043            -->
+  <!-- ============================================ -->
+
+  <rule id="100050" level="12">
+    <decoded_as>apache-vhost</decoded_as>
+    <field name="uri" type="pcre2">php://input|auto_prepend_file|allow_url_include|%ADd\+|%-d\+|\+-d\+</field>
+    <description>PHP2Shell: PHP-CGI/FPM RCE exploit attempt from $(srcip) on $(vhost) — $(uri)</description>
+    <group>attack,rce,php2shell,web,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="100051" level="12">
+    <decoded_as>apache-vhost</decoded_as>
+    <field name="uri" type="pcre2">/wp-content/uploads/[^"?]*\.php(\?|$)|/shell-cgi\.php</field>
+    <description>PHP2Shell: Webshell upload/access in uploads from $(srcip) on $(vhost) — $(uri)</description>
+    <group>attack,webshell,php2shell,web,</group>
+    <mitre>
+      <id>T1505.003</id>
+    </mitre>
+  </rule>
+
+  <rule id="100052" level="10">
+    <match>PHP-FPM: fastcgi_split_path_info RCE attempt|php://input</match>
+    <description>PHP2Shell: PHP-FPM/php-cgi exploit indicator in syslog</description>
+    <group>attack,rce,php2shell,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <!-- ============================================ -->
+  <!-- Nginx2Root Detection (nginx → root privesc)   -->
+  <!-- Refs: CVE-2013-2028, alias/fastcgi misconfig  -->
+  <!-- ============================================ -->
+
+  <rule id="100053" level="12">
+    <decoded_as>nginx-error</decoded_as>
+    <field name="uri" type="pcre2">\.\.%2f|\.\./|\.\.%00|%00\.php|nginx\.conf|/etc/passwd|/bin/sh</field>
+    <description>Nginx2Root: nginx path traversal / alias / fastcgi bypass from $(srcip) — $(uri)</description>
+    <group>attack,nginx2root,privesc,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="100054" level="10">
+    <decoded_as>nginx-error-generic</decoded_as>
+    <field name="nginx_msg" type="pcre2">chunked encoding buffer overflow|worker process exited on signal 11|SCRIPT_FILENAME bypass|alias traversal</field>
+    <description>Nginx2Root: nginx exploit/crash indicator — $(nginx_msg)</description>
+    <group>attack,nginx2root,privesc,</group>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+  </rule>
+
+  <rule id="100055" level="13">
+    <program_name>^sudo$</program_name>
+    <match>www-data.*USER=root|www-data.*COMMAND=</match>
+    <description>Nginx2Root: Privilege escalation www-data to root via sudo</description>
+    <group>attack,nginx2root,privesc,</group>
+    <mitre>
+      <id>T1068.003</id>
+    </mitre>
+  </rule>
+
+  <rule id="100056" level="12">
+    <program_name>^su$</program_name>
+    <match>session opened for user root by www-data</match>
+    <description>Nginx2Root: Root session opened by www-data via su</description>
+    <group>attack,nginx2root,privesc,</group>
+    <mitre>
+      <id>T1068.003</id>
     </mitre>
   </rule>
 

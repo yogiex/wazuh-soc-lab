@@ -1,6 +1,6 @@
 # Wazuh Query Learning Lab
 
-Folder ini berisi 10 modul untuk belajar melakukan query di Wazuh Dashboard
+Folder ini berisi 13 modul untuk belajar melakukan query di Wazuh Dashboard
 mulai dari basic discovery hingga advanced visualizations.
 
 ## Prasyarat
@@ -32,7 +32,8 @@ mulai dari basic discovery hingga advanced visualizations.
 | 09 | `aggregations-statistics` | Terms agg, cardinality, date histogram, top N |
 | 10 | `visualizations-dashboards` | Saved search → Visualize → Dashboard |
 | 11 | `parasite-seo-detection` | Deteksi SEO Cloaking / Parasite SEO |
-| 12 | `wordpress-sca` | WordPress Security Assessment dengan SCA (11+ checks) |
+| 12 | `wordpress-sca` | WordPress Security Assessment dengan SCA (12 checks + deteksi cloaking) |
+| 13 | `php2shell-nginx2root` | Deteksi PHP-CGI/FPM RCE → webshell & nginx → root privesc |
 
 ## Referensi
 

@@ -1,4 +1,6 @@
 #!/bin/bash
+set -e
+
 /register-agent.sh
 /var/ossec/bin/wazuh-control start
-apachectl -D FOREGROUND
+exec apachectl -D FOREGROUND

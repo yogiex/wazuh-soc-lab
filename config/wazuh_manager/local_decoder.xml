@@ -1,3 +1,21 @@
+<decoder name="apache-vhost">
+  <prematch type="pcre2">^\S+ \S+ \S+ \[[^\]]+\] "\S+ </prematch>
+  <regex type="pcre2">^(\S+) \S+ \S+ \[[^\]]+\] "(\S+) (\S+) [^"]+" (\d{3}) (\S+) "[^"]*" "([^"]*)" (\S+)$</regex>
+  <order>srcip, method, uri, http_status, bytes, ua, vhost</order>
+</decoder>
+
+<decoder name="nginx-error">
+  <prematch type="pcre2">nginx \[\w+\] \d+#\d+:</prematch>
+  <regex type="pcre2">nginx \[(\w+)\] (\d+#\d+):[^\n]*?client: (\S+),[^\n]*?request: "([^"]+)"</regex>
+  <order>nginx_level, nginx_pid, srcip, uri</order>
+</decoder>
+
+<decoder name="nginx-error-generic">
+  <prematch type="pcre2">nginx \[\w+\] \d+#\d+:</prematch>
+  <regex type="pcre2">nginx \[(\w+)\] (\d+#\d+): ([^\n]+)</regex>
+  <order>nginx_level, nginx_pid, nginx_msg</order>
+</decoder>
+
 <decoder name="sangfor-ngaf">
   <prematch>SangforNGAF</prematch>
   <regex type="pcre2">devid=(\S+)\s+src=(\S+)\s+dst=(\S+)\s+actions=(\S+)\s+attack_type="([^"]+)"\s+policy="([^"]+)"\s+type=(\S+)\s+severity=(\S+)</regex>

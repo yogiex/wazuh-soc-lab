@@ -7,7 +7,11 @@ source "${SCRIPT_DIR}/inject-common.sh"
 
 log_orch "Orchestrator started | mode=${CYCLE_MODE} intensity=${INTENSITY} interval=${ATTACK_INTERVAL}s"
 
-SCENARIO_LIST=($ENABLED_SCENARIOS)
+read -r -a SCENARIO_LIST <<< "$ENABLED_SCENARIOS"
+if [ "${#SCENARIO_LIST[@]}" -eq 0 ]; then
+    log_orch "ERROR: ENABLED_SCENARIOS is empty"
+    exit 1
+fi
 SCENARIO_INDEX=0
 
 inject_scenario() {
@@ -15,8 +19,11 @@ inject_scenario() {
     local script="${SCRIPT_DIR}/scenarios/${name}.sh"
     if [[ -f "$script" ]]; then
         log_orch "scenario=START name=${name}"
-        bash "$script" 2>/dev/null
-        log_orch "scenario=DONE  name=${name}"
+        if bash "$script"; then
+            log_orch "scenario=DONE  name=${name}"
+        else
+            log_orch "scenario=ERROR  name=${name} (exit $?)"
+        fi
     else
         log_orch "scenario=SKIP  name=${name} (not found)"
     fi
@@ -31,10 +38,11 @@ inject_normal_traffic() {
             *) continue ;;
         esac
 
-        local count=$(get_normal_lines)
+        local count ip
+        count="$(get_normal_lines)"
         for dom in "${domains[@]}"; do
             for ((i=0; i<count; i++)); do
-                local ip=$(random_ip)
+                ip="$(random_ip)"
                 local uri
                 case $((RANDOM % 8)) in
                     0) uri="/" ;;

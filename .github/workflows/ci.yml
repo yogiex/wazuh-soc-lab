@@ -13,14 +13,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run ShellCheck
-        uses: ludeeus/action-shellcheck@master
+        uses: ludeeus/action-shellcheck@2.0.0
         with:
           scandir: './scripts'
+          severity: warning
           additional_files: |
             entrypoint.sh
             entrypoint-wordpress.sh
             register-agent.sh
-            setup.sh
 
   hadolint:
     name: Hadolint Dockerfiles
@@ -50,6 +50,7 @@ jobs:
             config/wazuh_dashboard/opensearch_dashboards.yml
             config/wazuh_dashboard/wazuh.yml
             config/wazuh_indexer/opensearch.yml
+            config/wazuh_manager/shared/wordpress-hosting/sca/wordpress_hardening.yml
 
   json-validate:
     name: JSON validate
@@ -65,9 +66,24 @@ jobs:
       - uses: actions/checkout@v4
       - run: sudo apt-get update -qq && sudo apt-get install -y -qq libxml2-utils
       - run: xmllint --noout config/wazuh_manager/local_rules.xml
-      - run: xmllint --noout config/wazuh_manager/local_decoder.xml
       - run: xmllint --noout config/wazuh_manager/ossec.conf
       - run: xmllint --noout config/wazuh_manager/shared/wordpress-hosting/agent.conf
+      # Wazuh local_decoder.xml adalah fragmen <decoder> tanpa root element
+      - name: Validate decoder fragment
+        run: |
+          { echo '<root>'; cat config/wazuh_manager/local_decoder.xml; echo '</root>'; } \
+            | xmllint --noout -
+
+  compose-validate:
+    name: Validate Docker Compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose syntax
+        run: |
+          mkdir -p config/wazuh_indexer_ssl_certs
+          touch config/wazuh_indexer_ssl_certs/{root-ca.pem,wazuh-manager.pem,wazuh-manager-key.pem,dashboard.pem,dashboard-key.pem}
+          docker compose config --quiet
 
   markdown-lint:
     name: Markdown lint

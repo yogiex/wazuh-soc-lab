@@ -113,210 +113,83 @@ No Wordfence, Sucuri, Defender, atau All-in-One WP Security.
 > dan file anomali.
 
 ---
+> **Catatan:** Bagian 2 menjelaskan 8 risiko umum WordPress (referensi artikel Wazuh/OWASP).
+> Policy yang **benar-benar aktif di lab ini** adalah 12 check pada Bagian 3
+> (9 check dasar + 3 check mitigasi PHP2Shell 100009–100011).
 
-## 3. 11 SCA Checks — Breakdown Lengkap
+---
 
-Berikut 11 checks dari policy `custom_wordpress_policy.yml` (artikel Wazuh).
-Setiap check akan kita bedah: command, regex, interpretasi.
+## 3. 12 SCA Checks — Breakdown Lengkap
 
-### Check 100000 — WordPress Version Update
+Policy aktif: `config/wazuh_manager/shared/wordpress-hosting/sca/wordpress_hardening.yml`
+(Variables: `$wp_dirs = /home/domain1.ac.id/public_html`).
 
-```yaml
-- id: 100000
-  title: "WordPress version is up to date"
-  command: wp core check-update --path=<dir>
-  pass: output contains "WordPress is at the latest version"
-  fail: output contains version number (needs update)
-```
+| ID | Judul | Condition | Rule / Command |
+|----|-------|-----------|----------------|
+| 100000 | `.htaccess` permission 644 | `all` | `stat -c '%a' $wp_dirs/.htaccess -> r:644` |
+| 100001 | Directory browsing disabled | `all` | `cat $wp_dirs/.htaccess -> r:Options\sAll\s\-Indexes` |
+| 100002 | Core folder permissions 755 | `all` | `stat -c '%a'` pada `wp-admin`, `wp-includes`, `wp-content` → `755` |
+| 100003 | `index.php` original (no cloaking) | `none` | `grep -cE 'googlebot\|security\.php\|baidu\|facebookexternalhit\|cloak' index.php -> r:^0$` |
+| 100004 | `wp-config.php` no backdoor eval | `none` | `grep -cE 'eval\(\|base64_decode\|preg_replace.*e\|system\(\|exec\(' wp-config.php -> r:^0$` |
+| 100005 | No `security.php` file present | `none` | `test -f $wp_dirs/security.php && echo 1 \|\| echo 0 -> r:^0$` |
+| 100006 | `wp-config.php` permission 600/640 | `all` | `stat -c '%a' $wp_dirs/wp-config.php -> r:600\|640` |
+| 100007 | No backup files in webroot | `none` | `ls -la $wp_dirs -> r:\.(zip\|back\|backup\|bak\|old\|previous\|sql)$` |
+| 100008 | No suspicious index variants | `none` | `ls index*.php -> r:^index\.php$` |
+| 100009 | No `.php` webshell in uploads | `none` | `ls wp-content/uploads/*.php -> r:\.php$` |
+| 100010 | `allow_url_include = Off` | `all` | `grep allow_url_include php.ini -> r:Off` |
+| 100011 | Dangerous shell functions disabled | `all` | `grep disable_functions -> r:system.*exec.*shell_exec` |
 
-**Cek manual di lab:**
-```bash
-sudo docker exec shared-hosting wp core check-update \
-  --path=/home/domain1.ac.id/public_html --allow-root
-```
+**Cara membaca `condition`:**
+- `all` → **PASS** jika semua rule cocok.
+- `none` → **PASS** jika **tidak ada** rule yang cocok (digunakan untuk mendeteksi artifact jahat).
 
-### Check 100001 — .htaccess Permission
-
-```yaml
-- id: 100001
-  title: ".htaccess file permissions set to 644"
-  command: stat -c '%a' <dir>/.htaccess
-  pass: "644"
-  fail: anything else (600, 640, 755, etc.)
-```
-
-### Check 100002 — WP_DEBUG Disabled
-
-```yaml
-- id: 100002
-  title: "WordPress debugging is turned off"
-  command: wp config list WP_DEBUG --path=<dir>
-  pass: output != "true" or "1"
-  fail: output == "true" or "1"
-```
-
-**Catatan:** Di `wp-config.php` default WP, `WP_DEBUG` tidak didefinisikan
-→ berarti `false` secara default → **PASS**.
-
-### Check 100003 — No Backup Files
-
-```yaml
-- id: 100003
-  title: "No backup files in root directory"
-  command: ls -la <dir>
-  pass: no files with .zip .back .backup .bak .old .previous .sql
-  fail: any file with those extensions found
-```
-
-**Di lab:** Scenario `fim-webshell` membuat `shell{1,2,3}.php`
-→ SCA ini tidak akan trigger karena ekstensi `.php`.
-Tapi jika ada `wp-config.php.bak` → FAIL.
-
-### Check 100004 — No Common Admin Usernames
-
-```yaml
-- id: 100004
-  title: "Common admin account names not used"
-  command: wp user list --field=user_login
-  pass: no output matching admin|administrator|backup|webmaster
-  fail: any of those usernames exist
-```
-
-**Di lab:** WordPress fresh install → user `admin` ada → **FAIL**.
-
-### Check 100005 — Directory Browsing Disabled
-
-```yaml
-- id: 100005
-  title: "Directory browsing is disabled"
-  command: cat <dir>/.htaccess
-  pass: contains "Options All -Indexes"
-  fail: Options -Indexes tidak ada di .htaccess
-```
-
-**Di lab:** Tidak ada `.htaccess` custom → **FAIL**.
-Apache config `shared-hosting.conf` malah mengaktifkan Indexes.
-
-### Check 100006 — Folder Permissions 755
-
-```yaml
-- id: 100006
-  title: "WordPress folder permissions set to 755"
-  rules:
-    - stat -c '%a' <dir>/wp-admin             === "755"
-    - stat -c '%a' <dir>/wp-includes           === "755"
-    - stat -c '%a' <dir>/wp-content            === "755"
-    - stat -c '%a' <dir>/wp-content/plugins    === "755"
-    - stat -c '%a' <dir>/wp-content/themes     === "755"
-  pass: all five === "755"
-  fail: any != "755"
-```
-
-### Check 100007 — No Outdated Plugins
-
-```yaml
-- id: 100007
-  title: "No out of date plugins"
-  command: wp plugin list --field=update
-  pass: empty output (no plugins need update)
-  fail: output contains "available"
-```
-
-### Check 100008 — No Outdated Themes
-
-```yaml
-- id: 100008
-  title: "No out of date themes"
-  command: wp theme list --field=update
-  pass: empty output
-  fail: output contains "available"
-```
-
-### Check 100009 — Security Plugin Installed & Active
-
-```yaml
-- id: 100009
-  title: "Security plugin is installed and active"
-  command: wp plugin is-active wordfence
-  pass: exit code 0 (plugin active)
-  fail: exit code != 0
-```
-
-**Di lab:** Tidak ada security plugin → **FAIL**.
-
-### Check 100010 — Database Prefix Changed
-
-```yaml
-- id: 100010
-  title: "Default WordPress database prefix is changed"
-  command: wp db prefix
-  pass: output != "wp_"
-  fail: output == "wp_"
-```
-
-**Di lab:** Default `wp_` → **FAIL**.
+### Kenapa 4 check terakhir penting untuk SEO Cloaking?
+Saat skenario [`seo-cloaking.sh`](../../scripts/scenarios/seo-cloaking.sh) berjalan, ia membuat:
+`index.php` (cloak engine), `security.php`, `indexx.php`, backdoor di `wp-config.php`,
+dan `wp-content/uploads/.cache`. Check **100003, 100004, 100005, 100008** akan **FAIL**
+dan muncul sebagai SCA alert di Dashboard — melengkapi deteksi FIM (rule 100020–100034).
 
 ---
 
 ## 4. Deploy SCA Policy — Step by Step
 
-### 4.1 Buat Policy File
+### 4.1 Policy File (sudah tersedia & aktif)
 
-Policy file sudah tersedia di:
 `config/wazuh_manager/shared/wordpress-hosting/sca/wordpress_hardening.yml`
 
-Total **13 SCA checks** termasuk 3 tambahan untuk deteksi SEO Cloaking:
-- `100011` — Cek apakah `index.php` mengandung cloaking code
-- `100012` — Cek apakah `wp-config.php` mengandung backdoor eval
-- `100013` — Cek apakah file `security.php` ada
+`docker-compose.yml` me-mount policy ke **dalam group folder** manager:
+`wazuh-manager:/var/ossec/etc/shared/wordpress-hosting/sca/wordpress_hardening.yml`
 
-### 4.2 Deploy ke Agent
+Wazuh otomatis mendorong semua file di group folder ke agent dan menyimpannya di
+`/var/ossec/etc/shared/sca/wordpress_hardening.yml` (tanpa subfolder group).
+`config/wazuh_manager/shared/wordpress-hosting/agent.conf` sudah berisi:
 
-Ada 2 cara deploy:
-
-**Cara A — Via agent group config (recommended):**
-
-```bash
-# 1. Copy policy ke container
-sudo docker cp config/wazuh_manager/shared/wordpress-hosting/sca/wordpress_hardening.yml \
-  wazuh-manager:/var/ossec/etc/shared/wordpress-hosting/sca/wordpress_hardening.yml
-
-# 2. Update agent.conf — tambah SCA block
-# config/wazuh_manager/shared/wordpress-hosting/agent.conf
+```xml
+<sca>
+  <enabled>yes</enabled>
+  <scan_on_start>yes</scan_on_start>
+  <interval>12h</interval>
+  <policies>
+    <policy>etc/shared/sca/wordpress_hardening.yml</policy>
+  </policies>
+</sca>
 ```
 
-**Cara B — Manual di endpoint:**
+Agent `shared-hosting` otomatis dimasukkan ke group `wordpress-hosting` oleh
+`register-agent.sh` saat pertama kali dijalankan. Jika perlu assign ulang:
 
 ```bash
-# 1. Masuk ke container
-sudo docker exec -it shared-hosting bash
-
-# 2. Buat direktori SCA
-mkdir -p /home/local_sca_policies
-chown wazuh:wazuh /home/local_sca_policies
-
-# 3. Copy policy
-# (dari host via docker cp dulu)
-
-# 4. Update ossec.conf agent
-# <sca>
-#   <policies>
-#     <policy>/home/local_sca_policies/wordpress_hardening.yml</policy>
-#   </policies>
-# </sca>
-
-# 5. Restart agent
-systemctl restart wazuh-agent
+docker-compose restart shared-hosting
 ```
 
-### 4.3 Lihat Hasil di Dashboard
+> **Catatan:** `interval: 12h` berarti SCA scan ulang tiap 12 jam. Untuk eksperimen
+> cepat, ubah ke `5m` di `agent.conf`, restart agent, lalu kembalikan setelah selesai.
 
-Setelah agent restart dan SCA scan selesai (~5-10 menit):
+### 4.2 Lihat Hasil di Dashboard
 
 **Wazuh Dashboard → Security Configuration Assessment:**
-- Lihat policy `WordPress Hardening Policy`
-- Lihat status **Pass / Fail** per check
-- Klik check → lihat remediation
+- Pilih agent `shared-hosting` → policy **WordPress Shared Hosting Hardening**
+- Lihat status **Pass / Fail** per check beserta remediation
 
 **Dev Tools — Query SCA events:**
 ```
@@ -337,25 +210,23 @@ GET wazuh-alerts-*/_search
 
 ## 5. Mapping SCA Checks ke Kondisi Lab Saat Ini
 
-| ID | Check | Status Lab | Keterangan |
-|----|-------|------------|------------|
-| 100000 | WP version update | **⚠️ UNCERTAIN** | Tergantung kapan terakhir build |
-| 100001 | .htaccess permission 644 | **✅ PASS** | File belum dibuat → command gagal → tidak fail |
-| 100002 | WP_DEBUG disabled | **✅ PASS** | Default WP = false |
-| 100003 | No backup files | **⚠️ WARNING** | `shell.php` di uploads — file .php, bukan backup |
-| 100004 | No common admin | **❌ FAIL** | Default WP user = `admin` |
-| 100005 | Directory browsing | **❌ FAIL** | `Options Indexes` aktif di shared-hosting.conf |
-| 100006 | Folder permissions 755 | **⚠️ UNCERTAIN** | Tergantung permission dari Docker build |
-| 100007 | No outdated plugins | **⚠️ WARNING** | Akismet + Hello Dilly tidak diupdate |
-| 100008 | No outdated themes | **✅ PASS** | Twenty Twenty-Four default |
-| 100009 | Security plugin | **❌ FAIL** | Wordfence tidak terinstall |
-| 100010 | DB prefix `wp_` | **❌ FAIL** | Default `wp_` |
+| ID | Check | Status Awal | Setelah `seo-cloaking.sh` |
+|----|-------|-------------|---------------------------|
+| 100000 | `.htaccess` permission 644 | **❌ FAIL** (file belum ada) | **❌ FAIL** |
+| 100001 | Directory browsing disabled | **❌ FAIL** (`Options Indexes` aktif) | **❌ FAIL** |
+| 100002 | Core folder permissions 755 | **✅ PASS** (umumnya default tar) | **✅ PASS** |
+| 100003 | `index.php` no cloaking | **✅ PASS** | **❌ FAIL** (cloak engine) |
+| 100004 | `wp-config.php` no backdoor | **✅ PASS** | **❌ FAIL** (Googlebot backdoor) |
+| 100005 | No `security.php` | **✅ PASS** | **❌ FAIL** (konten deface) |
+| 100006 | `wp-config.php` 600/640 | **❌ FAIL** (default 644) | **❌ FAIL** |
+| 100007 | No backup files | **✅ PASS** | **✅ PASS** |
+| 100008 | No suspicious index variants | **✅ PASS** | **❌ FAIL** (`indexx.php`) |
 
-### Implikasi
-
-Dari 11 checks, lab memiliki minimal **3 FAIL** dan **2 UNCERTAIN** — ini
-realistis menggambarkan kondisi shared hosting di lapangan yang tidak
-dihardening.
+**Implikasi:** Condition `all` (100000, 100001, 100002, 100006) merepresentasikan
+*hardening baseline* yang belum diterapkan di lab — sengaja dibiarkan agar peserta
+bisa melihat FAIL lalu melakukan remediasi. Condition `none` (100003–100005, 100007,
+100008) adalah **deteksi kompromi** yang berubah dari PASS ke FAIL saat serangan
+SEO Cloaking dijalankan.
 
 ---
 
@@ -366,69 +237,67 @@ dihardening.
 Jalankan di container **shared-hosting**:
 
 ```bash
-#!/bin/bash
-# Verifikasi SCA checks manual
-DOMAIN="domain1.ac.id"
-DIR="/home/${DOMAIN}/public_html"
+docker exec -it shared-hosting bash
+DIR=/home/domain1.ac.id/public_html
 
-echo "=== 100000: WP Version ==="
-wp core check-update --path=$DIR --allow-root 2>&1
-
-echo "=== 100001: .htaccess permission ==="
+echo "=== 100000: .htaccess permission ==="
 stat -c '%a' $DIR/.htaccess 2>/dev/null || echo "FILE NOT FOUND"
 
-echo "=== 100002: WP_DEBUG ==="
-wp config list WP_DEBUG --path=$DIR --allow-root 2>&1
+echo "=== 100001: Directory browsing ==="
+grep -n 'Options' $DIR/.htaccess 2>/dev/null || echo "NO .htaccess"
 
-echo "=== 100004: Users ==="
-wp user list --field=user_login --path=$DIR --allow-root
+echo "=== 100002: Core folder permissions ==="
+stat -c '%a' $DIR/wp-admin $DIR/wp-includes $DIR/wp-content
 
-echo "=== 100005: Directory browsing ==="
-curl -s -o /dev/null -w "%{http_code}" http://localhost/wp-content/plugins/
+echo "=== 100003: Cloaking code in index.php ==="
+grep -cE 'googlebot|security\.php|baidu|cloak' $DIR/index.php
 
-echo "=== 100006: Folder permissions ==="
-stat -c '%a' $DIR/wp-admin
-stat -c '%a' $DIR/wp-includes
-stat -c '%a' $DIR/wp-content
+echo "=== 100004: Backdoor in wp-config.php ==="
+grep -cE 'eval\(|base64_decode|system\(|exec\(' $DIR/wp-config.php
 
-echo "=== 100010: DB prefix ==="
-wp db prefix --path=$DIR --allow-root
+echo "=== 100005: security.php ==="
+test -f $DIR/security.php && echo "PRESENT" || echo "ABSENT"
+
+echo "=== 100006: wp-config.php permission ==="
+stat -c '%a' $DIR/wp-config.php
+
+echo "=== 100008: index variants ==="
+ls index*.php
 ```
 
-### Tugas 2: Remediasi
-
-Perbaiki **3 FAIL** di lab:
+### Tugas 2: Jalankan Serangan & Amati Perubahan SCA
 
 ```bash
-# 1. Hapus user admin → buat user baru
-wp user create editor editor@domain1.ac.id --role=editor \
-  --user_pass=Str0ngP@ss --path=$DIR --allow-root
-wp user delete 1 --allow-root --path=$DIR --reassign=2
+# Dari host
+docker exec injector bash /scripts/scenarios/seo-cloaking.sh
 
-# 2. Disable directory browsing
-echo "Options All -Indexes" >> $DIR/.htaccess
-
-# 3. Ubah DB prefix (via plugin atau manual SQL)
-# Cara manual:
-# 1. Dump database
-# 2. Ganti wp_ → random prefix
-# 3. Update wp-config.php
-# 4. Import ulang
+# Tunggu SCA scan (atau set interval 5m di agent.conf lalu restart shared-hosting)
+# Bandingkan hasil check 100003, 100004, 100005, 100008 sebelum/sesudah
 ```
 
-### Tugas 3: Buat SCA Check Baru untuk SEO Cloaking
+### Tugas 3: Remediasi Hardening
 
-Tambahkan check untuk mendeteksi pattern SEO Cloaking:
+```bash
+DIR=/home/domain1.ac.id/public_html
+chmod 644 $DIR/.htaccess
+echo "Options All -Indexes" >> $DIR/.htaccess
+chmod 600 $DIR/wp-config.php
+rm -f $DIR/security.php $DIR/indexx.php
+```
+
+### Tugas 4: Tambah SCA Check Baru
+
+Contoh: deteksi file `.cache` di `wp-content/uploads` (payload persistence):
 
 ```yaml
-- id: 100011
-  title: "WordPress index.php is not modified with cloaking code"
-  description: "index.php tidak boleh mengandung cloaking redirect ke security.php"
-  rationale: "SEO cloaking memodifikasi index.php untuk menyajikan konten judi ke Googlebot"
-  remediation: "Restore index.php dari WordPress original: wp core download --skip-content --force"
-  condition: none
-  rules:
-    - c:grep -c 'googlebot\|security\.php\|preg_match.*UA' $wp_dirs/index.php -> r:^0$
+  - id: 100009
+    title: "WordPress hardening: No hidden .cache payload in uploads"
+    description: "File .cache di uploads digunakan sebagai payload SEO Cloaking"
+    rationale: "Backdoor di wp-config.php meng-include .cache saat Googlebot berkunjung"
+    remediation: "rm -f $wp_dirs/wp-content/uploads/.cache"
+    condition: none
+    rules:
+      - c:test -f $wp_dirs/wp-content/uploads/.cache && echo 1 || echo 0 -> r:^0$
 ```
 
 ---
@@ -447,20 +316,20 @@ Tambahkan check untuk mendeteksi pattern SEO Cloaking:
 ## Quick Reference Card
 
 ```
-┌──────────┬──────────────────────────────────────┬──────────┬────────────────────────────┐
-│ ID       │ Check                                │ Lab      │ Command                   │
-├──────────┼──────────────────────────────────────┼──────────┼────────────────────────────┤
-│ 100000   │ WP version up to date                │ ⚠️       │ wp core check-update      │
-│ 100001   │ .htaccess permission 644             │ ✅       │ stat -c '%a' .htaccess    │
-│ 100002   │ WP_DEBUG disabled                    │ ✅       │ wp config list WP_DEBUG   │
-│ 100003   │ No backup files                      │ ⚠️       │ ls -la *.bak *.zip *.sql  │
-│ 100004   │ No common admin usernames            │ ❌       │ wp user list              │
-│ 100005   │ Directory browsing disabled          │ ❌       │ cat .htaccess | grep ...  │
-│ 100006   │ Folder permissions 755               │ ⚠️       │ stat -c '%a' wp-admin/    │
-│ 100007   │ No outdated plugins                  │ ⚠️       │ wp plugin list            │
-│ 100008   │ No outdated themes                   │ ✅       │ wp theme list             │
-│ 100009   │ Security plugin active               │ ❌       │ wp plugin is-active       │
-│ 100010   │ DB prefix changed from wp_           │ ❌       │ wp db prefix              │
-│ 100011   │ No SEO cloaking in index.php         │ 🔴 NEW  │ grep googlebot index.php  │
-└──────────┴──────────────────────────────────────┴──────────┴────────────────────────────┘
+┌──────────┬──────────────────────────────────────┬──────────┬─────────────────────────────────┐
+│ ID       │ Check                                │ Condition│ Rule                            │
+├──────────┼──────────────────────────────────────┼──────────┼─────────────────────────────────┤
+│ 100000   │ .htaccess permission 644             │ all      │ stat -c '%a' .htaccess          │
+│ 100001   │ Directory browsing disabled           │ all      │ cat .htaccess → -Indexes        │
+│ 100002   │ Core folder permissions 755           │ all      │ stat -c '%a' wp-admin/...       │
+│ 100003   │ index.php no cloaking                 │ none     │ grep googlebot/security.php     │
+│ 100004   │ wp-config.php no backdoor             │ none     │ grep eval/base64_decode         │
+│ 100005   │ No security.php                       │ none     │ test -f security.php            │
+│ 100006   │ wp-config.php 600/640                 │ all      │ stat -c '%a' wp-config.php      │
+│ 100007   │ No backup files                       │ none     │ ls -la → .bak/.zip/.sql         │
+│ 100008   │ No suspicious index variants           │ none     │ ls index*.php → index.php       │
+│ 100009   │ No .php webshell in uploads            │ none     │ ls uploads/*.php                │
+│ 100010   │ allow_url_include = Off                │ all      │ grep allow_url_include php.ini  │
+│ 100011   │ disable_functions system/exec          │ all      │ grep disable_functions          │
+└──────────┴──────────────────────────────────────┴──────────┴─────────────────────────────────┘
 ```

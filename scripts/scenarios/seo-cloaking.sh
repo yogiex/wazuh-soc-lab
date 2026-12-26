@@ -59,7 +59,7 @@ sleep 1
 log_orch "phase=EXPLOIT"
 
 # Brute force wp-login
-for pass in "admin123" "password" "123456" "admin" "telkom123"; do
+for ((i=0; i<5; i++)); do
     inject_apache_access "$AGENTS_SHARED" "$DOMAIN" "$ATTACKER_IP" "POST" "/wp-login.php" "200" "python-requests/2.31.0"
 done
 

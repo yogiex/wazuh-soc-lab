@@ -6,7 +6,11 @@
 
 ### 1.1 Fenomena Parasite SEO di Indonesia
 
-_parasite SEO_ adalah teknik black-hat di mana pelaku kejahatan siber memanfaatkan otoritas domain bereputasi tinggi (`.go.id`, `.ac.id`, `.sch.id`) untuk menampilkan konten ilegal — seperti **judi online (judol)** — di hasil pencarian Google. Domain-domain ini memiliki **Domain Authority (DA) tinggi** secara organik, sehingga Google memberi peringkat lebih baik pada URL di bawahnya.
+_parasite SEO_ adalah teknik black-hat di mana pelaku kejahatan siber memanfaatkan
+otoritas domain bereputasi tinggi (`.go.id`, `.ac.id`, `.sch.id`) untuk menampilkan
+konten ilegal — seperti **judi online (judol)** — di hasil pencarian Google.
+Domain-domain ini memiliki **Domain Authority (DA) tinggi** secara organik,
+sehingga Google memberi peringkat lebih baik pada URL di bawahnya.
 
 Sepanjang 2021–2026, ribuan situs pemerintah dan pendidikan di Indonesia menjadi korban:
 
@@ -209,17 +213,19 @@ Konten gambling di `security.php` biasanya menggunakan asset eksternal:
 <script src="https://static.cloudflareinsights.com/beacon.min.js/xxx"></script>
 ```
 
-Pola CDN: `*.cdn.digitaloceanspaces.com` — DigitalOcean Spaces murah dan tanpa moderasi konten, banyak digunakan untuk hosting asset ilegal. Lihat: [Menemukan Akun DigitalOcean Spaces untuk Hosting Asset Judi Online](https://www.antaranews.com/berita/4420786/kominfo-temukan-akun-digitalocean-spaces-untuk-hosting-aset-situs-judi-online)
+Pola CDN: `*.cdn.digitaloceanspaces.com` — DigitalOcean Spaces murah dan tanpa moderasi
+konten, banyak digunakan untuk hosting asset ilegal. Lihat:
+[Menemukan Akun DigitalOcean Spaces untuk Hosting Asset Judi Online](https://www.antaranews.com/berita/4420786/kominfo-temukan-akun-digitalocean-spaces-untuk-hosting-aset-situs-judi-online)
 
 ### 2.5 File Anomali — Pattern
 
 | File | Fungsi | Deteksi |
 |------|--------|---------|
-| `index.php` | Cloak engine — deteksi UA bot → include `security.php` | FIM rule 553 (modified) |
-| `indexx.php` | Backup `index.php` original (kadang backdoor) | FIM rule 550 (new file) |
-| `security.php` | Konten gambling full HTML | FIM rule 550 (new file) |
-| `wp-config.php` | Kadang disisipi eval backdoor | FIM rule 553 + signature |
-| `.cache` (di uploads) | Encoded PHP payload, di-include via `wp-config.php` | FIM rule 550 (hidden file) |
+| `index.php` | Cloak engine — deteksi UA bot → include `security.php` | FIM rule 550 / custom 100020 (modified) |
+| `indexx.php` | Backup `index.php` original (kadang backdoor) | FIM rule 554 / custom 100021 (new file) |
+| `security.php` | Konten gambling full HTML | FIM rule 554 / custom 100021 (new file) |
+| `wp-config.php` | Kadang disisipi eval backdoor | FIM rule 550 / custom 100020 (modified) |
+| `.cache` (di uploads) | Encoded PHP payload, di-include via `wp-config.php` | FIM rule 554 / custom 100021 (hidden file) |
 
 ---
 
@@ -623,59 +629,63 @@ allow_url_include = Off
 
 ### 7.1 Prasyarat
 
-- Lab wazuh-belajar sudah running: `docker-compose ps`
+- Lab `wazuh-soc-lab` sudah running: `docker-compose ps`
 - Injector terkoneksi ke shared-hosting container
-- Agent 002 terdaftar dan terhubung ke Wazuh manager
+- Agent `shared-hosting` terdaftar, terhubung ke Wazuh manager, dan masuk group `wordpress-hosting`
 
 ### 7.2 Scenario: `seo-cloaking.sh`
 
-File: `scripts/scenarios/seo-cloaking.sh`
+File: `scripts/scenarios/seo-cloaking.sh` (sudah aktif di `scripts/orchestrator.conf`)
 
 Simulasi attack chain lengkap:
 
 | Phase | Aksi | Evidence di Wazuh |
 |-------|------|--------------------|
 | 1 — Recon | WPScan simulation | Apache access log alerts |
-| 2 — Shell | Upload webshell | FIM rule 100020 (new .php) |
-| 3 — Cloak | Modify index.php | FIM rule 100030 (index.php mod) |
-| 4 — Content | Create security.php | FIM rule 100031 (security.php) |
-| 5 — Crawl | Googlebot simulation | Apache log — Googlebot UA |
-| 6 — Persist | Install service | (simulate syslog) |
+| 2 — Shell | Upload webshell | FIM rule 100021 (new file), 100020 (modified) |
+| 3 — Cloak | Modify index.php + wp-config.php | FIM rule 100020 + korelasi 100030 |
+| 4 — Content | Create security.php, indexx.php, .cache | FIM rule 100021 + korelasi 100030 |
+| 5 — Crawl | Googlebot simulation | Apache log + rule 100034 |
+| 6 — Persist | Install service | Simulasi syslog (CROND/systemd) |
+
+> Pemetaan FIM: `550` = modified, `553` = deleted, `554` = added.
+> Custom rules: `100020` (modified), `100021` (new file), `100022` (deleted),
+> `100030` (korelasi ≥4 perubahan / 120 detik pada 550+554), `100034` (Googlebot path mencurigakan).
 
 ### 7.3 Aktivasi Scenario
 
 ```bash
-# 1. Tambahkan ke orchestrator.conf
-# ENABLED_SCENARIOS="... seo-cloaking"
+# 1. Scenario sudah termasuk ENABLED_SCENARIOS di scripts/orchestrator.conf
+#    Untuk menjalankan satu siklus saja: CYCLE_MODE="all-once"
 
 # 2. Atau jalankan langsung dari container
 docker exec injector bash /scripts/scenarios/seo-cloaking.sh
 
 # 3. Cek alert di Wazuh
 # Discover → wazuh-alerts-*
-# Filter: rule.id : 100030 OR rule.id : 100031 OR rule.id : 100032
+# Filter: rule.id : 100030 OR rule.id : 100034 OR rule.id : 100020 OR rule.id : 100021
 ```
 
 ### 7.4 Detection Queries di Wazuh Dashboard
 
 **KQL — Deteksi Modifikasi index.php:**
 ```
-syscheck.path : "index.php" AND rule.id : "553"
+syscheck.path : "index.php" AND (rule.id : "550" OR rule.id : "100020")
 ```
 
 **KQL — Deteksi File Security.php Baru:**
 ```
-syscheck.path : "security.php" AND rule.id : "550"
+syscheck.path : "security.php" AND (rule.id : "554" OR rule.id : "100021")
 ```
 
 **KQL — Googlebot Crawl ke Halaman Mencurigakan:**
 ```
-data.ua : "*Googlebot*" AND (data.uri : "/data-alumni" OR data.uri : "/security")
+rule.id : "100034"
 ```
 
 **KQL — Forensik Timeline Multi-Source:**
 ```
-(rule.id : "100030" OR rule.id : "100031" OR rule.id : "100032")
+(rule.id : "100020" OR rule.id : "100021" OR rule.id : "100030" OR rule.id : "100034")
 AND agent.name : "shared-hosting"
 ```
 
@@ -686,11 +696,10 @@ GET wazuh-alerts-*/_search
   "query": {
     "bool": {
       "should": [
-        { "term": { "rule.id": "100030" } },
-        { "term": { "rule.id": "100031" } },
-        { "term": { "rule.id": "100032" } },
-        { "term": { "rule.id": "100033" } }
-      ]
+        { "terms": { "rule.id": ["100020", "100021", "100022", "100030", "100034"] } },
+        { "terms": { "rule.id": ["550", "553", "554"] } }
+      ],
+      "minimum_should_match": 1
     }
   },
   "_source": ["@timestamp", "rule.id", "rule.description", "syscheck.path", "data.ua"],
@@ -717,8 +726,10 @@ Jika title berbeda (`Akademi Ninja Konoha — Portal Ninja` vs `deface seo cloak
 ## Referensi
 
 1. [Panduan Penanganan Insiden Web Defacement Judi Online — EduCSIRT Kemendikdasmen](https://educsirt.kemendikdasmen.go.id/assets/panduan/Panduan_Penanganan_Insiden_Web_Defacement_Judi_Online.pdf)
+<!-- markdownlint-disable-next-line MD013 -->
 2. [Analisis Insiden Keamanan — Parasite SEO di bolif.telkomuniversity.ac.id](https://hilfan.staff.telkomuniversity.ac.id/analisis-insiden-keamanan-dan-perbaikan-website-yang-dialihkan-ke-website-lain-di-hasil-pencarian-google/)
 3. [Website Telkom University Diduga Diretas — Aksara News](https://aksarapers.com/website-telkom-university-diduga-diretas-muncul-promosi-situs-judi-online/)
+<!-- markdownlint-disable-next-line MD013 -->
 4. [Kenapa Hacker Incar Situs Pemerintah dan Universitas — Kompas Tekno](https://tekno.kompas.com/read/2023/01/19/07300037/kenapa-hacker-incar-situs-pemerintah-dan-universitas-untuk-promo-judi-online-)
 5. [Ratusan Situs Pemerintah-Kampus Diretas Judi Online, 3 Bulan Dapat Rp170 M — NTV News](https://www.ntvnews.id/news/017354/ratusan-situs-pemerintah-kampus-diretas-judi-online-3-bulan-dapat-rp170-m)
 6. [OWASP Web Security Testing Guide](https://owasp.org/www-project-web-security-testing-guide/)

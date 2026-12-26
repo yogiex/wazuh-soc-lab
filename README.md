@@ -1,12 +1,15 @@
 # Wazuh SOC Lab
 
-Lab belajar **Wazuh** (SIEM & XDR) untuk praktik monitoring keamanan.  
-Simulasi pengumpulan log dari **Sangfor NGAF**, **Web Application Firewall (WAF)**,  
-**shared hosting** multi‑domain, dan **multi‑site lab universitas** — semuanya dalam satu Docker Compose.
+Lab belajar **Wazuh** (SIEM & XDR) untuk praktik monitoring keamanan.
+Simulasi pengumpulan log dari **Sangfor NGAF**, **Web Application Firewall (WAF)**,
+**shared hosting** multi-domain, dan **multi-site lab universitas** — semuanya dalam satu Docker Compose.
 
 [![Wazuh](https://img.shields.io/badge/Wazuh-4.14.5-005571?logo=wazuh)](https://wazuh.com)
-[![Docker](https://img.shields.io/badge/Docker-✓-2496ED?logo=docker)](https://docs.docker.com/compose/)
+[![Docker](https://img.shields.io/badge/Docker-%E2%9C%93-2496ED?logo=docker)](https://docs.docker.com/compose/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+> **Catatan:** Lab ini ditujukan untuk pembelajaran di lingkungan lokal/isolasi.
+> Kredensial default ditanamkan agar lab langsung berjalan; lihat [Konfigurasi Kredensial](#konfigurasi-kredensial).
 
 ## 🛠 Tech Stack
 
@@ -14,14 +17,13 @@ Simulasi pengumpulan log dari **Sangfor NGAF**, **Web Application Firewall (WAF)
 |-----------|-------|--------|
 | Wazuh Manager | 4.14.5 | SIEM/XDR engine — agent management, log analysis, alerting |
 | Wazuh Indexer | 4.14.5 | OpenSearch-based storage & indexing |
-| Wazuh Dashboard | 4.14.5 | Kibana-based UI — visualisasi & pencarian |
+| Wazuh Dashboard | 4.14.5 | OpenSearch Dashboards-based UI — visualisasi & pencarian |
 | OpenSearch | 2.19.5 | Penyimpanan alert & event (managed by Wazuh Indexer) |
-| OpenSearch Dashboards | 2.19.5 | Core dashboard framework |
 | Apache httpd | 2.4 | Web server untuk shared hosting & multi-site containers |
-| WordPress | 6.x (latest via wp-cli) | CMS dummy di setiap domain shared hosting |
+| WordPress | 6.x (latest via tarball) | CMS dummy di setiap domain shared hosting |
 | PHP | 8.x | Runtime WordPress |
+| Ubuntu | 22.04 | Base image shared hosting & multi-site |
 | Alpine Linux | 3.21 | Base image log injector |
-| Python | 3.x | Digunakan di entrypoint scripts |
 | Docker Compose | ≥ 2.x | Orkestrasi multi-container |
 
 ---
@@ -49,15 +51,15 @@ graph TB
     subgraph Sumber Log
         Sangfor["🔥 Sangfor NGAF<br/>Syslog UDP 1514"]
         WAF["🛡️ WAF<br/>Syslog UDP 1514"]
-        Shared["🌐 Shared Hosting<br/>5 domain terpisah<br/>Agent: wazuh-agent-shared"]
-        Multi["🏫 Multi-site Lab<br/>labs.ac.id + 5 subdomain<br/>Agent: wazuh-agent-multisite"]
-    Injector["🤖 Log Injector<br/>8 attack scenarios<br/>30s cycle"]
+        Shared["🌐 Shared Hosting<br/>5 domain terpisah<br/>Agent: shared-hosting"]
+        Multi["🏫 Multi-site Lab<br/>labs.ac.id + 5 subdomain<br/>Agent: multi-site"]
     end
+    Injector["🤖 Log Injector<br/>12 attack scenarios<br/>30s cycle"]
 
     subgraph Wazuh Stack
         Manager["Wazuh Manager<br/>(Syslog UDP receiver,<br/>TCP agent, Auth daemon)"]
         Indexer["Wazuh Indexer<br/>(OpenSearch)"]
-        Dashboard["Wazuh Dashboard<br/>(Kibana-based)"]
+        Dashboard["Wazuh Dashboard<br/>(OpenSearch Dashboards)"]
     end
 
     Injector -->|File inject via docker| Shared
@@ -78,12 +80,17 @@ graph TB
 2. **Injector** menginjeksi file log ke container shared-hosting & multi-site via mounted `/var/run/docker.sock` + `docker exec`.
 3. **Sangfor NGAF** dan **WAF** — injector mengirim log mentah ke Wazuh Manager via **syslog UDP** (port 1514) menggunakan `nc -u`.
 4. **FIM (File Integrity Monitoring)** — injector membuat/memodifikasi file di agent container untuk trigger syscheck.
-5. **Container shared hosting** menjalankan Apache + Wazuh Agent (terkoneksi via **TCP 1514**). Agent membaca log dari lima domain terpisah (`domain1.ac.id` … `domain5.ac.id`).
-6. **Container multi‑site lab** mensimulasikan portal `labs.ac.id` dengan lima subdomain (prosman, keamanan, jaringan, web, data). Agent membaca satu access log gabungan (virtual host membedakan lewat `vhost`).
+5. **Container shared hosting** menjalankan Apache + MariaDB + WordPress + Wazuh Agent (terkoneksi via **TCP 1514**). Agent membaca log dari lima domain terpisah (`domain1.ac.id` … `domain5.ac.id`).
+6. **Container multi-site lab** mensimulasikan portal `labs.ac.id` dengan lima subdomain
+   (prosman, keamanan, jaringan, web, data). Agent membaca satu access log gabungan
+   (virtual host membedakan lewat `vhost`).
 7. Manager menganalisis log menggunakan **decoder** dan **rule** (termasuk custom decoder untuk Sangfor/WAF), menghasilkan alert.
 8. Alert disimpan di **Wazuh Indexer** (OpenSearch).
 9. **Wazuh Dashboard** menampilkan visualisasi dan pencarian interaktif (port **5601**).
-10. **Agent auto-registration:** Agent container mendaftar otomatis ke manager via REST API pada startup — tanpa perlu `docker exec` manual.
+10. **Agent auto-registration:** Agent container mendaftar otomatis ke manager via REST API
+    pada startup — tanpa perlu `docker exec` manual. Agent `shared-hosting` juga otomatis
+    masuk group `wordpress-hosting` sehingga FIM & SCA langsung aktif.
+11. **Format access log `wazuh-vhost`:** Apache menambahkan `%v` (vhost) di akhir baris log; decoder `apache-vhost` memetakannya ke `data.vhost` dan `data.ua` agar query di modul `learning/` bekerja.
 
 ---
 
@@ -93,47 +100,43 @@ graph TB
 .
 ├── config/
 │   ├── wazuh_indexer/                 # Konfigurasi OpenSearch indexer
+│   │   ├── ingest-attack-type.json    # Ingest pipeline: rule.mitre → data.attack_type
 │   │   └── opensearch.yml
-│   ├── wazuh_indexer_ssl_certs/       # Sertifikat SSL (hasil generate)
+│   ├── wazuh_indexer_ssl_certs/       # Sertifikat SSL (di-generate, gitignored)
 │   ├── wazuh_manager/
-│   │   ├── local_decoder.xml               # Custom decoder Sangfor/WAF
-│   │   ├── local_rules.xml                 # Custom rule alerts (incl. FIM rules 100020-100024)
-│   │   ├── local_internal_options.conf      # analysisd.syscollector_threads=1
-│   │   ├── ossec.conf                      # Konfigurasi Manager (syslog receiver + indexer)
-│   │   └── shared/
-│   │       └── wordpress-hosting/
-│   │           └── agent.conf              # Group config: FIM syscheck (brace expansion)
-│   └── wazuh_dashboard/                    # Konfigurasi OpenSearch Dashboards
+│   │   ├── local_decoder.xml          # Custom decoder Sangfor/WAF
+│   │   ├── local_rules.xml            # Custom rules 100002–100056
+│   │   ├── local_internal_options.conf
+│   │   ├── ossec.conf                 # Manager config (syslog receiver + indexer)
+│   │   └── shared/wordpress-hosting/
+│   │       ├── agent.conf             # Group config: FIM + SCA
+│   │       └── sca/wordpress_hardening.yml  # SCA policy WordPress
+│   └── wazuh_dashboard/
 │       ├── opensearch_dashboards.yml
-│       └── wazuh.yml                       # API connection (run_as: false)
-├── docs/                              # Studi SOC-200 & dokumentasi
-│   └── STRUKTUR-FOLDER.md
+│       └── wazuh.yml                  # API connection (run_as: false)
+├── docs/                              # Studi kasus & dokumentasi
+│   ├── CASE-STUDY-SEO-CLOAKING.md
+│   ├── STRUKTUR-FOLDER.md
+│   └── screenshots/
+├── learning/                          # 13 modul query Wazuh Dashboard
 ├── scripts/
 │   ├── orchestrator.sh                # Main entrypoint injector
 │   ├── orchestrator.conf              # Timing, scenarios, intensity
-│   ├── inject-common.sh               # Library functions inject
-│   └── scenarios/
-│       ├── web-recon.sh               # Directory busting + path traversal
-│       ├── web-sqli.sh                # SQL injection payloads
-│       ├── web-xss.sh                 # Reflected XSS payloads
-│       ├── web-bruteforce.sh          # wp-login brute force
-│       ├── ssh-brute.sh               # SSH brute + post-exploit sudo
-│       ├── sangfor-logs.sh            # Sangfor NGAF syslog UDP
-│       ├── waf-logs.sh                # WAF syslog UDP
-│       └── fim-webshell.sh            # Webshell file create + FIM trigger
+│   ├── inject-common.sh               # Library fungsi inject
+│   └── scenarios/                     # 14 skrip skenario serangan
+├── .env.example                       # Template kredensial & port
+├── .github/workflows/ci.yml           # CI lint & validasi
 ├── docker-compose.yml                 # Orkestrasi semua service
 ├── Dockerfile.injector                # Image injector (Alpine + docker-cli)
 ├── Dockerfile.shared                  # Image shared hosting (5 domain)
-├── Dockerfile.multi-site              # Image multi‑site (labs.ac.id)
+├── Dockerfile.multi-site              # Image multi-site (labs.ac.id)
 ├── entrypoint.sh                      # Startup script multi-site
 ├── entrypoint-wordpress.sh            # Startup script shared hosting (auto DB + WP)
-├── register-agent.sh                  # Auto‑register agent via Wazuh API
-├── setup.sh                           # Setup awal environment
+├── register-agent.sh                  # Auto-register agent via Wazuh API
 ├── shared-hosting.conf                # VirtualHost Apache untuk shared hosting
-├── multi-site.conf                    # VirtualHost Apache untuk multi‑site
-├── wazuh-agent-shared.conf            # Konfigurasi agent untuk shared hosting
-├── wazuh-agent-multisite.conf         # Konfigurasi agent untuk multi‑site
-├── wazuh-agent-ossec.conf             # Konfigurasi agent alternatif
+├── multi-site.conf                    # VirtualHost Apache untuk multi-site
+├── wazuh-agent-shared.conf            # Konfigurasi agent shared hosting
+├── wazuh-agent-multisite.conf         # Konfigurasi agent multi-site
 └── README.md
 ```
 
@@ -142,14 +145,17 @@ graph TB
 ## 🔧 Persyaratan
 
 - **Docker Engine** ≥ 20.10
-- **`docker-compose`** (standalone binary, bukan plugin `docker compose`)
+- **`docker compose`** (plugin) atau **`docker-compose`** (standalone ≥ 2.x)
 - RAM minimal **6 GB** (direkomendasikan 8 GB)
-- Port yang tersedia:
+- Port yang tersedia (dapat diubah lewat `.env`):
   - `5601` → Wazuh Dashboard (HTTPS)
+  - `9200` → Wazuh Indexer (**loopback only**)
   - `1514/udp` → Syslog receiver
   - `1514/tcp` → Agent connection (secure)
-  - `7070` → Shared hosting (multi‑domain)
-  - `7071` → Multi‑site lab
+  - `1515` → Agent enrollment
+  - `55000` → Wazuh API (**loopback only**)
+  - `7070` → Shared hosting (multi-domain)
+  - `7071` → Multi-site lab
 
 ---
 
@@ -162,10 +168,20 @@ git clone https://github.com/yogiex/wazuh-soc-lab.git
 cd wazuh-soc-lab
 ```
 
-### 2. Generate Sertifikat SSL
+### 2. (Opsional) Sesuaikan kredensial & port
 
-Sertifikat SSL sudah tersedia di `config/wazuh_indexer_ssl_certs/`.  
-Untuk membuat ulang dari awal:
+```bash
+cp .env.example .env
+# Edit .env sesuai kebutuhan
+```
+
+> Jika mengubah `API_PASSWORD`, `INDEXER_PASSWORD`, atau `DASHBOARD_PASSWORD` di `.env`,
+> perbarui juga `config/wazuh_dashboard/wazuh.yml` agar kredensial API dashboard tetap cocok.
+
+### 3. Generate Sertifikat SSL
+
+Sertifikat **tidak** disimpan di repository (private key di-`.gitignore`).
+Generate dengan `wazuh-docker` versi yang sama:
 
 ```bash
 cd /tmp
@@ -175,20 +191,22 @@ cd wazuh-docker/single-node
 docker-compose -f generate-indexer-certs.yml run --rm generator
 
 # Salin ke folder proyek
-cp -r config/wazuh_indexer_ssl_certs/* \
-    ~/Documents/code/sec/wazuh-belajar/config/wazuh_indexer_ssl_certs/
+cp -r config/wazuh_indexer_ssl_certs/* "$OLDPWD/config/wazuh_indexer_ssl_certs/"
 ```
 
-### 3. Bangun dan jalankan lab
+Folder `config/wazuh_indexer_ssl_certs/` harus berisi:
+`root-ca.pem`, `indexer.pem`, `indexer-key.pem`, `wazuh-manager.pem`,
+`wazuh-manager-key.pem`, `dashboard.pem`, `dashboard-key.pem`.
+
+### 4. Bangun dan jalankan lab
 
 ```bash
-cd ~/Documents/code/sec/wazuh-belajar   # atau path repo
 docker-compose up -d --build
 ```
 
-Tunggu beberapa menit hingga semua container **healthy** (`docker-compose ps`).
+Tunggu beberapa menit hingga semua container berjalan (`docker-compose ps`).
 
-### 4. Akses layanan
+### 5. Akses layanan
 
 - **Wazuh Dashboard**: [https://localhost:5601](https://localhost:5601)
   Username: `kibanaserver` / Password: `kibanaserver`
@@ -212,10 +230,10 @@ Tunggu beberapa menit hingga semua container **healthy** (`docker-compose ps`).
   >
   > **WordPress admin:** `http://domain1.ac.id:7070/wp-admin`
   > User: `admin` / Pass: `mBatzc2*WyqVAx%@FA`
-  > > ⚠️ Injector akan overwrite `wp-config.php` sebagai simulasi webshell — FIM rule 100021 akan trigger.
+  > > ⚠️ Injector akan overwrite `wp-config.php` sebagai simulasi webshell — FIM rule 100020/100021 akan trigger.
 
 > #### 🕵️ SEO Cloaking — Akademi Ninja Konoha
-> 
+>
 > Domain `domain1.ac.id` menjalankan **SEO Cloaking** dengan tema **Akademi Ninja Konoha**:
 > - **Normal visitor** → landing page legit "Akademi Ninja Konoha — Portal Ninja"
 > - **Googlebot** (atau `?cloak=1`) → redirect ke halaman deface seo cloaking
@@ -225,7 +243,26 @@ Tunggu beberapa menit hingga semua container **healthy** (`docker-compose ps`).
 > |---|---|
 > | ![Akademi Ninja Normal](docs/screenshots/akademi-ninja-normal.png) | ![Akademi Ninja Cloaked](docs/screenshots/akademi-ninja-cloaked.png) |
 
-- **Multi‑site Lab** (labs.ac.id & subdomain):
+> #### ⚠️ Dampak Skenario Destruktif & Cara Restore
+>
+> Skenario `fim-webshell` dan `seo-cloaking` **sengaja menimpa** `wp-config.php`,
+> `index.php`, `.htaccess`, dan membuat webshell di `domain1.ac.id` untuk memicu
+> FIM/SCA. Setelah itu WordPress domain1 **tidak bisa terhubung ke database**
+> (password di `wp-config.php` diganti `compromised_pass123`) sampai di-restore.
+>
+> Untuk mengembalikan ke kondisi bersih, cukup restart container:
+>
+> ```bash
+> docker-compose restart shared-hosting
+> ```
+>
+> `entrypoint-wordpress.sh` menyimpan password DB asli di `/root/.wp_db_pass_*`
+> (di luar webroot), sehingga restart memulihkan `wp-config.php` & kredensial DB
+> tanpa mengikuti password tiruan dari injector. FIM/SCA akan kembali **PASS**
+> setelah SCA scan berikutnya. Jika ingin restore total termasuk file `index.php`
+> & `.htaccess`, gunakan `docker-compose up -d --build --force-recreate shared-hosting`.
+
+- **Multi-site Lab** (labs.ac.id & subdomain):
   ```bash
   curl -H "Host: labs.ac.id" http://localhost:7071
   curl -H "Host: prosman.labs.ac.id" http://localhost:7071
@@ -237,16 +274,49 @@ Tunggu beberapa menit hingga semua container **healthy** (`docker-compose ps`).
 
 ## ⚙️ Konfigurasi & Kustomisasi
 
+### Konfigurasi Kredensial
+
+Seluruh kredensial & port dapat diubah lewat `.env` (lihat `.env.example`).
+Nilai default tetap sama dengan konfigurasi bawaan agar `docker-compose up -d --build` langsung berjalan tanpa `.env`.
+
+| Variabel | Default | Dipakai di |
+|----------|---------|------------|
+| `WAZUH_VERSION` | `4.14.5` | Tag image Wazuh |
+| `INDEXER_PASSWORD` | `MyStr0ngP@ssw0rd!` | Indexer, Manager, Dashboard |
+| `API_USERNAME` / `API_PASSWORD` | `wazuh` / `MyS3cur3P@ss!` | Manager, Dashboard, `register-agent.sh` |
+| `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD` | `kibanaserver` / `kibanaserver` | Dashboard login |
+| `DASHBOARD_PORT` | `5601` | Port host Dashboard |
+| `SHARED_HOSTING_PORT` | `7070` | Port host Shared Hosting |
+| `MULTI_SITE_PORT` | `7071` | Port host Multi-site |
+
+> `config/wazuh_dashboard/wazuh.yml` berisi kredensial API untuk login dashboard
+> dan perlu disesuaikan manual bila `API_PASSWORD` diubah.
+
 ### Custom Decoder & Rule (Sangfor NGAF & WAF)
 
-Dua decoder sudah tersedia di `config/wazuh_manager/local_decoder.xml`:
+Dua decoder tersedia di `config/wazuh_manager/local_decoder.xml`:
 
 | Decoder | Pemetaan Field |
 |---------|---------------|
-| **Sangfor NGAF** | `devid`, `srcip`, `dstip`, `ngaf_action`, `policy`, `type`, `severity` |
-| **WAF** | `srcip`, `dstip`, `rule`, `method`, `uri`, `waf_status` |
+| **Apache vhost** | `srcip`, `method`, `uri`, `http_status`, `bytes`, `ua`, `vhost` |
+| **Nginx error** | `nginx_level`, `nginx_pid`, `srcip`, `uri` / `nginx_msg` |
+| **Sangfor NGAF** | `devid`, `srcip`, `dstip`, `actions`, `attack_type`, `policy`, `type`, `severity` |
+| **WAF** | `srcip`, `dstip`, `actions`, `attack_type`, `rule`, `method`, `uri`, `waf_status` |
 
-10 rules siap pakai di `local_rules.xml` (ID 100002–100005 Sangfor, 100010–100015 WAF).
+Custom rules di `config/wazuh_manager/local_rules.xml`:
+
+| Rule ID | Level | Kategori |
+|---------|-------|----------|
+| 100002–100005 | 5–12 | Sangfor NGAF (blocked, high/medium severity, generic) |
+| 100010–100015 | 5–12 | WAF (SQLi, XSS, 403, LFI, RCE, generic) |
+| 100020–100022 | 5–7 | FIM (modified, new file, deleted) |
+| 100025 | 3 | Helper korelasi FIM (550/554) — wajib level ≥1 agar `if_matched_sid` berfungsi |
+| 100030 | 12 | SEO Cloaking: ≥4 perubahan file per agent dalam 120 detik (`if_matched_sid 100025`) |
+| 100034 | 7 | SEO Cloaking: Googlebot/Bingbot/Yandex akses path mencurigakan |
+| 100040–100042 | 10–12 | Apache: SQLi, XSS, automated scanner UA |
+| 100043–100044 | 10–13 | Apache: high-frequency scan & wp-login brute force |
+| 100050–100052 | 10–12 | PHP2Shell: php-cgi/FPM RCE (`CVE-2012-1823`, `CVE-2019-11043`) & webshell |
+| 100053–100056 | 10–13 | Nginx2Root: nginx traversal/crash (`CVE-2013-2028`) & `www-data → root` privesc |
 
 ### Menambah Custom Decoder & Rule Baru
 
@@ -255,8 +325,8 @@ Edit file di `config/wazuh_manager/`:
 1. **`local_decoder.xml`** – definisikan cara mem-parse log mentah.
 2. **`local_rules.xml`** – tentukan rule alert berdasarkan field hasil parsing.
 
-> **⚠️ Reserved words:** Jangan gunakan `action`, `status`, atau `type` sebagai `<field name>`.  
-> Gunakan prefiks seperti `ngaf_action`, `waf_status`.
+> **⚠️ Reserved words:** Jangan gunakan `action`, `status`, atau `type` sebagai `<field name>`.
+> Gunakan prefiks seperti `actions`, `attack_type`, `waf_status`.
 
 Setelah mengedit, restart manager:
 
@@ -275,10 +345,10 @@ Log server: <ip-host>
 Port: 1514
 Protokol: UDP
 Format: syslog (RFC 3164/5424)
-Field: devid, src, dst, ngaf_action, policy, type, severity
+Field: devid, src, dst, actions, attack_type, policy, type, severity
 ```
 
-**Agent auto-registration:**  
+**Agent auto-registration:**
 Container agent (`shared-hosting`, `multi-site`) otomatis mendaftar ke manager via API saat pertama kali dijalankan. Tidak perlu registrasi manual — cukup `docker-compose up -d --build`.
 
 ### Menambah Domain di Shared Hosting
@@ -291,7 +361,7 @@ Container agent (`shared-hosting`, `multi-site`) otomatis mendaftar ke manager v
    docker-compose up -d --build shared-hosting
    ```
 
-### Menambah Subdomain di Multi‑site Lab
+### Menambah Subdomain di Multi-site Lab
 
 1. Buat folder baru di dalam `Dockerfile.multi-site` (misal `/home/labs.ac.id/public_html/iot`).
 2. Tambahkan `<VirtualHost>` di `multi-site.conf`.
@@ -314,7 +384,7 @@ Container **injector** otomatis menghasilkan log uji secara periodik — tanpa p
 | `orchestrator.sh` | Main loop: NORMAL → sleep 30s → ATTACK → sleep 30s → repeat |
 | `orchestrator.conf` | Konfigurasi timing, scenario enabled, intensity |
 | `inject-common.sh` | Library: `inject_apache`, `inject_auth`, `inject_syslog`, `inject_file` |
-| `scenarios/*.sh` | 8 scenario scripts untuk berbagai tipe serangan |
+| `scenarios/*.sh` | 14 scenario scripts untuk berbagai tipe serangan |
 
 ### Metode Injection
 
@@ -322,7 +392,7 @@ Container **injector** otomatis menghasilkan log uji secara periodik — tanpa p
 |--------|--------|-----------|
 | **File append** | Apache log & auth.log agent | `docker exec <agent> sh -c "echo ... >> file"` |
 | **Syslog UDP** | Wazuh Manager port 1514 | `nc -u <manager> 1514` |
-| **File create/mod** | FIM trigger di agent | `docker exec <agent> touch/echo` |
+| **File create/mod** | FIM trigger di agent | `docker exec <agent> tee` |
 
 ### Konfigurasi
 
@@ -331,8 +401,8 @@ Edit `scripts/orchestrator.conf`:
 ```bash
 BASELINE_INTERVAL=30      # Durasi fase NORMAL (detik)
 ATTACK_INTERVAL=30        # Durasi fase ATTACK (detik)
-CYCLE_MODE="sequential"   # sequential / random
-INTENSITY="medium"        # low / medium / high
+CYCLE_MODE="sequential"   # sequential / random / all-once
+INTENSITY="high"          # low / medium / high
 ENABLED_SCENARIOS="web-recon web-sqli ..."  # Daftar scenario aktif
 NORMAL_INJECT="yes"       # Inject traffic normal juga
 ```
@@ -352,6 +422,9 @@ NORMAL_INJECT="yes"       # Inject traffic normal juga
 | `google-site-verification` | File create + Apache access | Googlebot verification + crawl simulation |
 | `web-scan` | Apache access | Automated scanner (WPScan, Nikto, WhatWeb, Gobuster, Nuclei) |
 | `info-disclosure` | Apache access | Backup file, config disclosure, DB dump, PHP info probes |
+| `seo-cloaking` | File create/mod + Apache access | Attack chain lengkap: recon → webshell → cloak → Googlebot crawl → persistence |
+| `php2shell` | Apache access + syslog + FIM | PHP-CGI/FPM RCE → webshell upload & command execution |
+| `nginx2root` | Syslog UDP + Apache access + auth.log | nginx exploit/misconfig → `www-data` → `root` privesc |
 
 ---
 
@@ -361,14 +434,14 @@ Gunakan `netcat` untuk mengirim log syslog tiruan dari terminal:
 
 ```bash
 # Log Sangfor NGAF
-echo '<134>2026-06-21T10:15:30Z SangforNGAF devid=NGAF-01 src=192.168.1.100 dst=10.0.0.5 ngaf_action=blocked policy="Block High Risk" type=web-attack severity=high' | nc -u -w0 localhost 1514
+echo '<134>2026-06-21T10:15:30Z wazuh-injector SangforNGAF devid=NGAF-01 src=192.168.1.100 dst=10.0.0.5 actions=blocked attack_type="SQL Injection" policy="Block High Risk" type=web-attack severity=high' | nc -u -w0 localhost 1514
 
 # Log WAF
-echo '<131>2026-06-21T10:16:05Z WAF-01 src=172.16.0.10 dst=203.0.113.50 rule=SQLi method=GET uri=/login?id=1%27%20OR%20%271%27%3D%271 waf_status=403' | nc -u -w0 localhost 1514
+echo '<131>2026-06-21T10:16:05Z wazuh-injector WAF-01 src=172.16.0.10 dst=203.0.113.50 actions=blocked attack_type="SQL Injection" rule=SQLi method=GET uri=/login?id=1%27%20OR%20%271%27%3D%271 waf_status=403' | nc -u -w0 localhost 1514
 ```
 
-> **Catatan:** Field `action` di Sangfor → `ngaf_action`, field `status` di WAF → `waf_status`  
-> karena `action`, `status`, dan `type` adalah reserved word di Wazuh rules.
+> **Catatan:** Field `action` di Sangfor/WAF → `actions`, dan `attack_type` diekstrak dari log.
+> `action`, `status`, dan `type` adalah reserved word di Wazuh rules, sehingga dipakai `actions` / `waf_status`.
 
 Log ini akan muncul di Dashboard setelah beberapa detik.
 
@@ -382,14 +455,15 @@ Log ini akan muncul di Dashboard setelah beberapa detik.
    - **Syslog langsung**: ketik `manager.name : "wazuh-manager"` (log Sangfor/WAF tanpa agent)
    - **Domain/Subdomain**: `data.vhost : "domain1.ac.id"` atau `data.vhost : "prosman.labs.ac.id"`
 3. Lihat field hasil parsing di `data.*`:
-   - **Sangfor NGAF**: `data.ngaf_action`, `data.srcip`, `data.dstip`, `data.policy`, `data.severity`
-   - **WAF**: `data.waf_status`, `data.srcip`, `data.dstip`, `data.rule`, `data.method`, `data.uri`
+   - **Sangfor NGAF**: `data.devid`, `data.actions`, `data.attack_type`, `data.srcip`, `data.dstip`, `data.policy`, `data.severity`
+   - **WAF**: `data.actions`, `data.attack_type`, `data.rule`, `data.method`, `data.uri`, `data.waf_status`
 4. Buat visualisasi: grafik serangan per domain, top attacker IP, traffic per subdomain, dll.
 
 Contoh decoder Sangfor NGAF & WAF sudah tersedia di `local_decoder.xml`, bisa langsung digunakan.
+Modul belajar query tersedia di [`learning/`](learning/README.md) (13 modul).
 
 ![Wazuh Dashboard — Discover: SEO alerts](docs/screenshots/wazuh-discover-seo.png)
-*Discover page menampilkan alert FIM file deletion (rule 100022) dan SCA alerts terkait SEO Cloaking.*
+*Discover page menampilkan alert FIM dan SCA alerts terkait SEO Cloaking.*
 
 ## 🔧 Troubleshooting
 
@@ -412,7 +486,9 @@ Contoh decoder Sangfor NGAF & WAF sudah tersedia di `local_decoder.xml`, bisa la
 
 ### Website WordPress mengembalikan 403 Forbidden
 
-**Penyebab:** Apache default config memiliki `<Directory />` dengan `Require all denied`, sementara DocumentRoot mengarah ke `/home/domain*.ac.id/public_html` tanpa `<Directory>` block yang mengizinkan akses.
+**Penyebab:** Apache default config memiliki `<Directory />` dengan `Require all denied`,
+sementara DocumentRoot mengarah ke `/home/domain*.ac.id/public_html` tanpa `<Directory>`
+block yang mengizinkan akses.
 
 **Solusi:** Blok `<Directory /home/>` sudah ditambahkan di `shared-hosting.conf`:
 ```apache
@@ -430,8 +506,10 @@ docker-compose up -d --build shared-hosting
 ### FIM rules tidak trigger (webshell / file tamper)
 
 **Penyebab:** FIM syscheck dikonfigurasi via **group** (`wordpress-hosting`), bukan di agent local config.
+`register-agent.sh` sudah otomatis meng-assign group saat registrasi pertama; langkah di bawah
+hanya diperlukan jika agent terdaftar sebelum group config ditambahkan.
 
-**Solusi:**
+**Solusi (manual, jika diperlukan):**
 
 1. Assign agent `shared-hosting` ke group `wordpress-hosting`:
    ```bash
@@ -439,25 +517,26 @@ docker-compose up -d --build shared-hosting
      "https://localhost:55000/security/user/authenticate" | \
      python3 -c "import sys,json; print(json.load(sys.stdin)['data']['token'])")
 
-   curl -sk -X PUT "https://localhost:55000/agents/002/group/wordpress-hosting" \
+   curl -sk -X PUT "https://localhost:55000/agents/001/group/wordpress-hosting" \
      -H "Authorization: Bearer $TOKEN"
    ```
+   > ID agent `001` adalah contoh; cek ID aktual dengan `GET https://localhost:55000/agents`.
+
 2. Agent akan pull group config dalam beberapa menit, atau restart agent:
    ```bash
    docker-compose restart shared-hosting
    ```
 3. Verifikasi agent tergabung di grup:
    ```bash
-   curl -sk "https://localhost:55000/agents/002?pretty=true" \
+   curl -sk "https://localhost:55000/agents/001?pretty=true" \
      -H "Authorization: Bearer $TOKEN" | grep group
    ```
 
-Log FIM akan muncul dengan rule ID:
-- **100020** (level 12) — New .php file (webshell)
-- **100021** (level 10) — wp-config.php modified
-- **100022** (level 10) — .htaccess modified
-- **100023** (level 7) — PHP file modified
-- **100024** (level 5) — File deleted
+Log FIM akan muncul dengan rule ID (lihat `local_rules.xml`):
+- **100020** (level 7) — File modified in webroot (`if_sid 550`)
+- **100021** (level 5) — New file created in webroot (`if_sid 554`)
+- **100022** (level 7) — File deleted from webroot (`if_sid 553`)
+- **100030** (level 12) — SEO Cloaking: ≥4 file changes dalam 120 detik
 
 ### Syscollector / Inventory data tidak muncul di Dashboard
 
@@ -480,7 +559,3 @@ Proyek ini dilisensikan di bawah [MIT License](LICENSE) — bebas digunakan, dim
 
 **Selamat belajar!**
 Jika ada pertanyaan, silakan buka [Issues](https://github.com/yogiex/wazuh-soc-lab/issues) atau kontak penulis.
-
-```
-
-```

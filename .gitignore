@@ -1,5 +1,6 @@
-# Sertifikat SSL (jangan commit private key)
+# Sertifikat SSL & rahasia lokal (jangan commit private key)
 config/wazuh_indexer_ssl_certs/
+.env
 
 # File sistem
 .DS_Store

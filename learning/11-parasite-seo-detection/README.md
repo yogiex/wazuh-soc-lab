@@ -21,7 +21,7 @@ index.php → deteksi User-Agent → jika Googlebot → include security.php
 
 **KQL — cari perubahan index.php via FIM:**
 ```
-syscheck.path : "index.php" AND rule.id : "553"
+syscheck.path : "index.php" AND (rule.id : "550" OR rule.id : "100020")
 ```
 
 **KQL — cari perubahan index.php + wp-config.php:**
@@ -38,7 +38,7 @@ GET wazuh-alerts-*/_search
     "bool": {
       "filter": [
         { "terms": { "syscheck.path": ["/home/domain1.ac.id/public_html/index.php", "/home/domain1.ac.id/public_html/wp-config.php"] } },
-        { "terms": { "rule.id": ["553", "550"] } }
+        { "terms": { "rule.id": ["550", "554"] } }
       ]
     }
   },
@@ -67,7 +67,7 @@ GET wazuh-alerts-*/_search
   "query": {
     "bool": {
       "filter": [
-        { "terms": { "rule.id": ["100030", "100031", "100032"] } }
+        { "terms": { "rule.id": ["100020", "100021", "100022", "100030"] } }
       ]
     }
   },
@@ -83,7 +83,12 @@ GET wazuh-alerts-*/_search
 
 Dari Apache access log yang dimonitoring Wazuh agent:
 
-**KQL — Googlebot akses path mencurigakan:**
+**KQL — Googlebot akses path mencurigakan (rule 100034):**
+```
+rule.id : "100034"
+```
+
+**KQL — eksplorasi manual berdasarkan UA & URI:**
 ```
 data.ua : "*Googlebot*" AND (data.uri : "/data-alumni" OR data.uri : "/security")
 ```
@@ -120,7 +125,7 @@ Rekonstruksi urutan serangan: Recon → Exploit → Cloak → Crawl.
 
 **KQL — semua aktivitas SEO cloaking dalam timeline:**
 ```
-rule.id : "100030" OR rule.id : "100031" OR rule.id : "100032" OR rule.id : "100034" OR rule.id : "100035"
+rule.id : "100020" OR rule.id : "100021" OR rule.id : "100022" OR rule.id : "100030" OR rule.id : "100034"
 ```
 
 **Dev Tools — full timeline reconstruction:**
@@ -131,7 +136,7 @@ GET wazuh-alerts-*/_search
   "query": {
     "bool": {
       "should": [
-        { "terms": { "rule.id": ["100030", "100031", "100032", "100033", "100034", "100035"] } },
+        { "terms": { "rule.id": ["100020", "100021", "100022", "100030", "100034"] } },
         { "term": { "rule.id": "100020" } },
         { "term": { "rule.id": "550" } }
       ],
@@ -151,7 +156,7 @@ GET wazuh-alerts-*/_search
 {
   "size": 0,
   "query": {
-    "terms": { "rule.id": ["553", "550"] }
+    "terms": { "rule.id": ["550", "554", "100020", "100021"] }
   },
   "aggs": {
     "top_files": {
@@ -167,7 +172,7 @@ GET wazuh-alerts-*/_search
 {
   "size": 0,
   "query": {
-    "terms": { "rule.id": ["100030", "100031", "100032", "100033"] }
+    "terms": { "rule.id": ["100020", "100021", "100022", "100030", "100034"] }
   },
   "aggs": {
     "by_agent": {
@@ -192,23 +197,23 @@ membuat `security.php` berisi konten deface "deface seo cloaking".
 
 ```
 Langkah 1: Cek alert FIM — file apa saja yang berubah?
-  → syscheck.path : (*) AND rule.id : "553"
+  → syscheck.path : (*) AND (rule.id : "550" OR rule.id : "554")
   → Filter: timeframe 24h
 
 Langkah 2: Apakah ada index.php yang berubah?
-  → syscheck.path : "index.php" AND rule.id : "553"
+  → syscheck.path : "index.php" AND (rule.id : "550" OR rule.id : "100020")
 
 Langkah 3: Apakah ada file baru mencurigakan?
   → syscheck.path : "security.php" OR syscheck.path : "indexx.php"
 
 Langkah 4: Apakah wp-config.php ikut berubah?
-  → syscheck.path : "wp-config.php" AND rule.id : "553"
+  → syscheck.path : "wp-config.php" AND (rule.id : "550" OR rule.id : "100020")
 
 Langkah 5: Apakah ada akses Googlebot ke path aneh?
   → data.ua : "*Googlebot*"
 
 Langkah 6: Agregasi timeline serangan
-  → (rule.id : "100030" OR rule.id : "100031" OR rule.id : "100034")
+  → (rule.id : "100020" OR rule.id : "100021" OR rule.id : "100030" OR rule.id : "100034")
   → Sort by @timestamp asc
 ```
 

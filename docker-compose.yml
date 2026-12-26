@@ -1,6 +1,6 @@
 services:
   wazuh-indexer:
-    image: wazuh/wazuh-indexer:4.14.5
+    image: wazuh/wazuh-indexer:${WAZUH_VERSION:-4.14.5}
     hostname: wazuh-indexer
     container_name: wazuh-indexer
     environment:
@@ -8,7 +8,7 @@ services:
       - "bootstrap.memory_lock=true"
       - "DISABLE_INSTALL_DEMO_CONFIG=true"
       - "DISABLE_SECURITY_PLUGIN=false"
-      - "OPENSEARCH_INITIAL_ADMIN_PASSWORD=MyStr0ngP@ssw0rd!"
+      - "OPENSEARCH_INITIAL_ADMIN_PASSWORD=${INDEXER_PASSWORD:-MyStr0ngP@ssw0rd!}"
     ulimits:
       memlock:
         soft: -1
@@ -21,22 +21,29 @@ services:
       - ./config/wazuh_indexer_ssl_certs:/usr/share/wazuh-indexer/config/certs:ro
       - ./config/wazuh_indexer/opensearch.yml:/usr/share/wazuh-indexer/opensearch.yml:ro
     ports:
-      - "9200:9200"
+      - "127.0.0.1:${INDEXER_PORT:-9200}:9200"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf -k -u admin:${INDEXER_PASSWORD:-MyStr0ngP@ssw0rd!} https://localhost:9200/_cluster/health >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
     networks:
       - wazuh-net
 
   wazuh-manager:
-    image: wazuh/wazuh-manager:4.14.5
+    image: wazuh/wazuh-manager:${WAZUH_VERSION:-4.14.5}
     hostname: wazuh-manager
     container_name: wazuh-manager
     depends_on:
-      - wazuh-indexer
+      wazuh-indexer:
+        condition: service_healthy
     environment:
       - "INDEXER_URL=https://wazuh-indexer:9200"
       - "INDEXER_USERNAME=admin"
-      - "INDEXER_PASSWORD=MyStr0ngP@ssw0rd!"
-      - "API_USERNAME=wazuh"
-      - "API_PASSWORD=MyS3cur3P@ss!" 
+      - "INDEXER_PASSWORD=${INDEXER_PASSWORD:-MyStr0ngP@ssw0rd!}"
+      - "API_USERNAME=${API_USERNAME:-wazuh}"
+      - "API_PASSWORD=${API_PASSWORD:-MyS3cur3P@ss!}"
       - "FILEBEAT_SSL_VERIFICATION_MODE=certificate"
       - "SSL_CERTIFICATE_AUTHORITIES=/etc/ssl/root-ca.pem"
       - "SSL_CERTIFICATE=/etc/ssl/filebeat.pem"
@@ -53,28 +60,38 @@ services:
       - ./config/wazuh_manager/local_rules.xml:/wazuh-config-mount/etc/rules/local_rules.xml:ro
       - ./config/wazuh_manager/local_decoder.xml:/wazuh-config-mount/etc/decoders/local_decoder.xml:ro
       - ./config/wazuh_manager/shared/wordpress-hosting/agent.conf:/var/ossec/etc/shared/wordpress-hosting/agent.conf:ro
+      - ./config/wazuh_manager/shared/wordpress-hosting/sca/wordpress_hardening.yml:/var/ossec/etc/shared/wordpress-hosting/sca/wordpress_hardening.yml:ro
     ports:
       - "1514:1514/udp"
       - "1515:1515"
-      - "55000:55000"
+      - "127.0.0.1:55000:55000"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf -k -u ${API_USERNAME:-wazuh}:${API_PASSWORD:-MyS3cur3P@ss!} https://localhost:55000/security/user/authenticate >/dev/null"]
+      interval: 15s
+      timeout: 5s
+      retries: 20
+      start_period: 60s
     networks:
       - wazuh-net
 
   wazuh-dashboard:
-    image: wazuh/wazuh-dashboard:4.14.5
+    image: wazuh/wazuh-dashboard:${WAZUH_VERSION:-4.14.5}
     hostname: wazuh-dashboard
     container_name: wazuh-dashboard
     depends_on:
-      - wazuh-indexer
+      wazuh-indexer:
+        condition: service_healthy
+      wazuh-manager:
+        condition: service_healthy
     environment:
       - "INDEXER_URL=https://wazuh-indexer:9200"
       - "INDEXER_USERNAME=admin"
-      - "INDEXER_PASSWORD=MyStr0ngP@ssw0rd!"
+      - "INDEXER_PASSWORD=${INDEXER_PASSWORD:-MyStr0ngP@ssw0rd!}"
       - "WAZUH_API_URL=https://wazuh-manager"
-      - "API_USERNAME=wazuh"
-      - "API_PASSWORD=MyS3cur3P@ss!" 
-      - "DASHBOARD_USERNAME=kibanaserver"
-      - "DASHBOARD_PASSWORD=kibanaserver"
+      - "API_USERNAME=${API_USERNAME:-wazuh}"
+      - "API_PASSWORD=${API_PASSWORD:-MyS3cur3P@ss!}"
+      - "DASHBOARD_USERNAME=${DASHBOARD_USERNAME:-kibanaserver}"
+      - "DASHBOARD_PASSWORD=${DASHBOARD_PASSWORD:-kibanaserver}"
       - "PATTERN=wazuh-alerts-*"
       - "CHECKS_PATTERN=true"
       - "CHECKS_TEMPLATE=true"
@@ -109,7 +126,7 @@ services:
       - ./config/wazuh_dashboard/opensearch_dashboards.yml:/usr/share/wazuh-dashboard/config/opensearch_dashboards.yml:ro
       - ./config/wazuh_dashboard/wazuh.yml:/usr/share/wazuh-dashboard/data/wazuh/config/wazuh.yml:ro
     ports:
-      - "5601:5601"
+      - "${DASHBOARD_PORT:-5601}:5601"
     networks:
       - wazuh-net
 
@@ -124,14 +141,15 @@ services:
     hostname: shared-hosting
     environment:
       - "WAZUH_MANAGER=wazuh-manager"
-      - "WAZUH_API_USER=wazuh"
-      - "WAZUH_API_PASS=MyS3cur3P@ss!"
+      - "WAZUH_API_USER=${API_USERNAME:-wazuh}"
+      - "WAZUH_API_PASS=${API_PASSWORD:-MyS3cur3P@ss!}"
     networks:
       - wazuh-net
     ports:
-      - "7070:80"
+      - "${SHARED_HOSTING_PORT:-7070}:80"
     depends_on:
-      - wazuh-manager
+      wazuh-manager:
+        condition: service_healthy
 
   # Multi-site lab universitas
   multi-site:
@@ -144,14 +162,15 @@ services:
     hostname: multi-site
     environment:
       - "WAZUH_MANAGER=wazuh-manager"
-      - "WAZUH_API_USER=wazuh"
-      - "WAZUH_API_PASS=MyS3cur3P@ss!"
+      - "WAZUH_API_USER=${API_USERNAME:-wazuh}"
+      - "WAZUH_API_PASS=${API_PASSWORD:-MyS3cur3P@ss!}"
     networks:
       - wazuh-net
     ports:
-      - "7071:80"
+      - "${MULTI_SITE_PORT:-7071}:80"
     depends_on:
-      - wazuh-manager
+      wazuh-manager:
+        condition: service_healthy
 
   # Log injector untuk SOC-200 study (auto-generate dummy logs)
   injector:
@@ -165,9 +184,12 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
-      - wazuh-manager
-      - shared-hosting
-      - multi-site
+      wazuh-manager:
+        condition: service_healthy
+      shared-hosting:
+        condition: service_started
+      multi-site:
+        condition: service_started
     restart: unless-stopped
 
 volumes:

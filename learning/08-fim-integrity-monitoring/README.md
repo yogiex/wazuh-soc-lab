@@ -18,9 +18,10 @@ _source
 │   ├── sha256_after→ SHA256 hash setelah perubahan
 │   └── uid         → User ID pemilik file
 ├── rule
-│   ├── id          → 550 (added), 553 (modified), 554 (deleted)
-│   │               → 100020 (webshell), 100021 (wp-config tamper)
-│   └── groups      → fim, webshell, tamper, deletion
+│   ├── id          → 550 (modified), 553 (deleted), 554 (added)
+│   │               → 100020 (modified), 100021 (new file), 100022 (deleted)
+│   │               → 100030 (SEO Cloaking: ≥4 perubahan / 120 detik)
+│   └── groups      → fim, syscheck, seo_cloaking
 └── agent
     └── name        → shared-hosting
 ```
@@ -49,11 +50,11 @@ GET wazuh-alerts-*/_search
 
 ## 3. Cari Webshell (new .php file)
 
-Custom rule 100020 — file .php baru di webroot:
+Custom rule 100021 (child of 554 / file added) — file .php baru di webroot:
 
 **KQL:**
 ```
-rule.id : 100020
+rule.id : 100021
 ```
 
 **Dev Tools — path spesifik:**
@@ -73,29 +74,29 @@ syscheck.path : "*shell*.php"
 
 ## 4. Cari File Tamper
 
-**wp-config.php modified (rule 100021):**
+**File modified in webroot (rule 100020 / parent 550):**
+```
+rule.id : 100020
+```
+
+**New file created in webroot (rule 100021 / parent 554):**
 ```
 rule.id : 100021
 ```
 
-**.htaccess modified (rule 100022):**
+**File deleted from webroot (rule 100022 / parent 553):**
 ```
 rule.id : 100022
 ```
 
-**PHP file modified (rule 100023):**
+**SEO Cloaking — multiple file changes (rule 100030):**
 ```
-rule.id : 100023
-```
-
-**File deleted (rule 100024):**
-```
-rule.id : 100024
+rule.id : 100030
 ```
 
-**Kombinasi — semua file tamper:**
+**Kombinasi — semua custom FIM alert:**
 ```
-rule.id : 100021 OR rule.id : 100022 OR rule.id : 100023 OR rule.id : 100024
+rule.id : 100020 OR rule.id : 100021 OR rule.id : 100022 OR rule.id : 100030
 ```
 
 ## 5. Query by Path
@@ -151,14 +152,14 @@ rule.groups : "fim" AND data.vhost : "domain1.ac.id"
 
 **Step 2 — Filter file .php baru:**
 ```
-rule.id : 100020 AND data.vhost : "domain1.ac.id"
+rule.id : 100021 AND data.vhost : "domain1.ac.id"
 ```
 
 **Step 3 — Lihat detail file:**
 ```
 GET wazuh-alerts-*/_search
 {
-  "query": {"term": {"rule.id": "100020"}},
+  "query": {"term": {"rule.id": "100021"}},
   "_source": ["syscheck.path", "syscheck.event", "syscheck.size_after", "@timestamp", "agent.name"]
 }
 ```
@@ -168,7 +169,7 @@ GET wazuh-alerts-*/_search
 GET wazuh-alerts-*/_search
 {
   "size": 0,
-  "query": {"term": {"rule.id": "100020"}},
+  "query": {"term": {"rule.id": "100021"}},
   "aggs": {
     "timeline": {
       "date_histogram": {"field": "@timestamp", "interval": "hour"}

@@ -126,7 +126,7 @@ for sub in "${MS_SUBDOMAINS[@]}"; do
             4) uri="/.env" ; ua="python-requests/2.31.0" ;;
         esac
         code=$((RANDOM % 4 == 0 ? 200 : 404))
-        inject_apache_access "$AGENTS_MULTI" "$sub" "$ATTACKER_IP" "GET" "$uri" "$code" "$ua"
+        inject_apache_access "$AGENTS_MULTI" "labs.ac.id" "$ATTACKER_IP" "GET" "$uri" "$code" "$ua" "$sub"
     done
 done
 
